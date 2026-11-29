@@ -1463,6 +1463,98 @@ html[data-tema="escuro"] #pq-teclado{--tk-fundo:rgba(44,44,46,0.86);--tk-tecla:#
 .pq-tk-variantes{position:absolute;display:none;gap:2px;padding:4px;background:var(--tk-tecla);border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,0.2),0 0 0 0.5px rgba(0,0,0,0.06);pointer-events:none;z-index:4}
 .pq-tk-var{width:34px;height:40px;display:flex;align-items:center;justify-content:center;font-size:22px;color:var(--tk-texto);border-radius:8px}
 .pq-tk-var.sel{background:#0A84FF;color:#fff}
+/* ===== Banco de questões (v362, 29/11) - mapa de cobertura do Quest =====
+   Reaproveita .card-questao (cartões), .vf-prog-linha/.vf-prog-btn (abas e
+   chips), .chev (abrir/fechar), .vf-secao-titulo (títulos do painel),
+   .loading-spinner e o painel .vf-painel-inconsistencia (folha que sobe no
+   celular / cartão flutuante no computador). As classes .bq-* abaixo são só
+   o que não existia: os quadradinhos de capítulo, a barra de autores e o
+   miolo do painel - nas mesmas cores, raios e tamanhos de fonte do app */
+.bq-tela{max-width:920px;margin:0 auto}
+.bq-topo{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
+.bq-titulo{margin:0;font-size:var(--fs-f);font-weight:700;color:#111;line-height:1.25}
+.bq-sub{margin:4px 0 0;font-size:var(--fs-c);color:#888;line-height:1.4}
+.bq-atualizar{display:inline-flex;align-items:center;gap:6px;background:none;border:0.5px solid #ddd;border-radius:6px;padding:6px 10px;color:#888;font-size:var(--fs-b);font-family:inherit;cursor:pointer;white-space:nowrap;flex-shrink:0;-webkit-appearance:none;appearance:none;line-height:1.3}
+.bq-atualizar svg{width:14px;height:14px;flex-shrink:0}
+.bq-atualizar.girando svg{animation:ptr-girar .8s linear infinite}
+.bq-aviso{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:var(--fs-b);color:#A32D2D;margin:0 0 10px}
+.bq-resumo{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+@media(max-width:600px){.bq-resumo{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.bq-num-rot{font-size:var(--fs-b);color:#888;margin-bottom:4px;line-height:1.3}
+.bq-num-val{font-size:var(--fs-g);font-weight:700;line-height:1.2;color:#111;font-variant-numeric:tabular-nums}
+.bq-num-val small{font-size:var(--fs-c);font-weight:600;color:#888}
+.bq-barra{display:flex;height:8px;border-radius:4px;overflow:hidden;background:#EEEDE9;margin:12px 0 8px}
+.bq-barra span{display:block;height:100%}
+.bq-legenda-autores{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:var(--fs-b);color:#666}
+.bq-legenda-autores i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.bq-cor-0{background:#B23A34}.bq-cor-1{background:#0C447C}.bq-cor-2{background:#3B6D11}.bq-cor-3{background:#C07A12}
+.bq-cor-4{background:#3C3489}.bq-cor-5{background:#2D6A53}.bq-cor-6{background:#8A2E6B}.bq-cor-7{background:#6B6A63}
+.bq-legenda{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:var(--fs-b);color:#888;margin:16px 0 10px}
+.bq-legenda span{display:inline-flex;align-items:center;gap:6px}
+.bq-legenda .bq-chip{min-width:24px;height:18px;padding:0;cursor:default}
+.bq-mod{padding:0;margin:0 0 8px;overflow:hidden}
+.bq-mod-cab{display:flex;align-items:center;gap:10px;padding:14px 16px;cursor:pointer;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+.bq-mod-nome{font-size:var(--fs-d);font-weight:700;color:#111;flex:1;min-width:0;line-height:1.3}
+.bq-mod-info{font-size:var(--fs-b);color:#888;text-align:right;line-height:1.35;flex-shrink:0}
+.bq-mod-info b{color:#333;font-weight:700}
+.bq-mod-corpo{padding:0 16px 6px}
+.bq-pub{padding:12px 0;border-top:0.5px solid #eee}
+.bq-pub-cab{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:8px}
+.bq-pub-nome{background:none;border:none;padding:0;margin:0;font-family:inherit;font-size:var(--fs-c);font-weight:600;color:#333;text-align:left;cursor:pointer;min-width:0;overflow-wrap:anywhere;line-height:1.35;-webkit-appearance:none;appearance:none}
+.bq-pub-total{font-size:var(--fs-c);color:#888;flex-shrink:0;font-variant-numeric:tabular-nums}
+.bq-chips{display:flex;flex-wrap:wrap;gap:6px}
+.bq-chip{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;min-width:44px;padding:5px 7px;border-radius:6px;border:1px solid transparent;font-family:inherit;cursor:pointer;line-height:1.15;box-sizing:border-box;-webkit-appearance:none;appearance:none;margin:0;-webkit-tap-highlight-color:transparent}
+.bq-chip-cap{font-size:var(--fs-a);white-space:nowrap;opacity:.85}
+.bq-chip-n{font-size:var(--fs-c);font-weight:700;font-variant-numeric:tabular-nums}
+.bq-chip.vazio{background:transparent;border:1px dashed #BDB9B0;color:#9A968E}
+.bq-chip.pouco{background:#F2DAD8;border-color:#E8C4C2;color:#B23A34}
+.bq-chip.cheio{background:#B23A34;border-color:#B23A34;color:#fff}
+.bq-rodape{font-size:var(--fs-b);color:#999;text-align:center;margin:18px 0 6px}
+.bq-estado{text-align:center;color:#888;padding:28px 16px;font-size:var(--fs-c);line-height:1.45}
+/* painel do capítulo / publicação (o contêiner é o .vf-painel-inconsistencia) */
+.bq-p-cab{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.bq-p-titulo{font-size:var(--fs-d);font-weight:700;color:#111;line-height:1.3}
+.bq-p-sub{font-size:var(--fs-b);color:#888;margin-top:2px}
+.bq-p-fechar{background:none;border:none;color:#888;cursor:pointer;padding:4px;display:flex;flex-shrink:0;-webkit-appearance:none;appearance:none}
+.bq-p-total{font-size:var(--fs-g);font-weight:700;color:#111;margin-top:10px;font-variant-numeric:tabular-nums}
+.bq-p-total small{font-size:var(--fs-c);font-weight:500;color:#888}
+.bq-p-autor{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;align-items:center;margin-bottom:9px;font-size:var(--fs-c);color:#333}
+.bq-p-autor b{font-variant-numeric:tabular-nums}
+.bq-p-trilho{grid-column:1/-1;height:6px;border-radius:3px;background:#EEEDE9;overflow:hidden}
+.bq-p-trilho span{display:block;height:100%;border-radius:3px}
+.bq-p-tipo{display:flex;justify-content:space-between;font-size:var(--fs-c);color:#333;padding:5px 0;border-bottom:0.5px solid #f0f0ee}
+.bq-p-tipo:last-child{border-bottom:none}
+.bq-p-buraco{margin-top:12px;font-size:var(--fs-c);line-height:1.45;color:#B23A34;background:#F2DAD8;border-radius:8px;padding:10px 12px}
+@media(min-width:1100px){#nav-item-banco .nav-label{white-space:nowrap}}
+/* barra de baixo do celular: com o Flash ligado ela já tem 7 itens - aí o
+   Banco de questões fica só no menu lateral (computador / iPad deitado),
+   pra não espremer os que já existem */
+@media(max-width:767px){#bottom-nav:has(#nav-item-vf:not(.hidden)) #nav-item-banco{display:none}}
+html[data-tema="escuro"] .bq-titulo,html[data-tema="escuro"] .bq-num-val,html[data-tema="escuro"] .bq-mod-nome,
+html[data-tema="escuro"] .bq-p-titulo,html[data-tema="escuro"] .bq-p-total{color:#EDEAE3 !important}
+html[data-tema="escuro"] .bq-pub-nome,html[data-tema="escuro"] .bq-p-autor,html[data-tema="escuro"] .bq-p-tipo,
+html[data-tema="escuro"] .bq-mod-info b{color:#DCD8D0 !important}
+html[data-tema="escuro"] .bq-sub,html[data-tema="escuro"] .bq-num-rot,html[data-tema="escuro"] .bq-num-val small,
+html[data-tema="escuro"] .bq-mod-info,html[data-tema="escuro"] .bq-pub-total,html[data-tema="escuro"] .bq-legenda,
+html[data-tema="escuro"] .bq-legenda-autores,html[data-tema="escuro"] .bq-rodape,html[data-tema="escuro"] .bq-estado,
+html[data-tema="escuro"] .bq-atualizar,html[data-tema="escuro"] .bq-p-sub,html[data-tema="escuro"] .bq-p-total small,
+html[data-tema="escuro"] .bq-p-fechar{color:#9D9A93 !important}
+html[data-tema="escuro"] .bq-atualizar{border-color:#262626 !important}
+html[data-tema="escuro"] .bq-aviso{color:#EBA09A !important}
+html[data-tema="escuro"] .bq-pub{border-top-color:#262626 !important}
+html[data-tema="escuro"] .bq-p-tipo{border-bottom-color:#262626 !important}
+html[data-tema="escuro"] .bq-barra,html[data-tema="escuro"] .bq-p-trilho{background:#262626 !important}
+html[data-tema="escuro"] .bq-chip.vazio{border-color:#45443F !important;color:#77736C !important}
+html[data-tema="escuro"] .bq-chip.pouco{background:#3A2522 !important;border-color:#4A2C28 !important;color:#E07C6F !important}
+html[data-tema="escuro"] .bq-chip.cheio{background:#7A2F2A !important;border-color:#7A2F2A !important;color:#fff !important}
+html[data-tema="escuro"] .bq-p-buraco{background:#3A2522 !important;color:#E07C6F !important}
+html[data-tema="escuro"] .bq-cor-0{background:#C9554E}html[data-tema="escuro"] .bq-cor-1{background:#4A7FB8}
+html[data-tema="escuro"] .bq-cor-2{background:#6E9E3E}html[data-tema="escuro"] .bq-cor-3{background:#D29A3C}
+html[data-tema="escuro"] .bq-cor-4{background:#7A72C9}html[data-tema="escuro"] .bq-cor-5{background:#4F9A7C}
+html[data-tema="escuro"] .bq-cor-6{background:#B85C99}html[data-tema="escuro"] .bq-cor-7{background:#8E8C84}/* filtro de tipo: 4 iguais lado a lado; no celular 2 x 2 (sem diminuir fonte) */
+.bq-tipos{display:grid !important;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:16px}
+.bq-tipos .vf-prog-btn{width:100%;min-width:0;margin:0}
+@media(max-width:600px){.bq-tipos{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <script>
 /* ============================================================
@@ -2227,6 +2319,10 @@ html[data-tema="escuro"] #pq-teclado{--tk-fundo:rgba(44,44,46,0.86);--tk-tecla:#
     <div id="vf-biblioteca-detalhe" class="hidden"></div>
   </div>
 
+  <div class="view-aba hidden" id="aba-banco">
+    <div id="bq-raiz" class="bq-tela"></div>
+  </div>
+
   <div class="view-aba hidden" id="aba-adicionar">
     <div class="modal-conteudo">
       <h3 id="titulo-adicionar-questoes">Adicionar questões</h3>
@@ -2297,6 +2393,9 @@ html[data-tema="escuro"] #pq-teclado{--tk-fundo:rgba(44,44,46,0.86);--tk-tecla:#
     </div>
     <div class="nav-item" data-aba="quests" onclick="trocarAba('quests')">
       <span class="nav-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5 21 7l-9 4.5L3 7l9-4.5Z"/><path d="M3 12l9 4.5 9-4.5"/><path d="M3 17l9 4.5 9-4.5"/></svg></span><span class="nav-label">Quest</span>
+    </div>
+    <div class="nav-item" id="nav-item-banco" data-aba="banco" onclick="trocarAba('banco')">
+      <span class="nav-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" stroke-dasharray="2.6 2.2"/></svg></span><span class="nav-label">Banco de questões</span>
     </div>
     <div class="nav-item" id="nav-item-adicionar" data-aba="adicionar" onclick="trocarAba('adicionar')">
       <span class="nav-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="3" x2="12" y2="21"/><line x1="3" y1="12" x2="21" y2="12"/></svg></span><span class="nav-label">Adicionar questões</span>
@@ -3369,7 +3468,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-11-24-361';
+const VERSAO_APP = '2026-11-29-362';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -4806,6 +4905,8 @@ function trocarAba(nome, pularContadorQuest){
   if(nome==='quests' && !pularContadorQuest) contarDisponiveisAgora();
   if(nome==='vf') entrarNoModoVF();
   if(nome==='biblioteca') vfEntrarNaBibliotecaVF();
+  if(typeof bqFecharPainel === 'function') bqFecharPainel(); // (v362) painel do Banco de questões não fica por cima de outra tela
+  if(nome==='banco') pqEntrarBancoQuestoesVF();
   if(nome==='adicionar' && !extracaoEmAndamento){
     document.getElementById('upload-status').innerHTML = '';
     document.getElementById('upload-planilha-status').innerHTML = '';
@@ -32927,6 +33028,325 @@ async function buscarCadernoAdmin(){
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciarConfiguracao);
   else iniciarConfiguracao();
 })();
+
+// ===== Banco de questões (v362, 29/11) =====
+// Mapa de cobertura do banco de múltipla escolha (Quest): quantas questões
+// cada capítulo exigido tem, quem postou e onde estão os buracos. Nada de
+// Flash aqui. Tudo vem de UMA chamada - rpc('mapa_banco') - que já devolve
+// as células (um capítulo exigido cada) na ordem edital > módulo >
+// publicação > capítulo. Nenhuma publicação, capítulo ou autor é escrito
+// aqui no código: quando entrar coisa nova no banco, a tela se ajusta.
+const BQ_LIMITE_CHEIO = 20;                 // a partir daqui o capítulo conta como "cheio"
+const BQ_CHAVE_CACHE = 'pq-mapa-banco-v1';  // último resultado guardado no aparelho
+const BQ_TIPOS = [
+  {chave: 'todas', rotulo: 'Todas'},
+  {chave: 'normal', rotulo: 'Normais'},
+  {chave: 'situacao', rotulo: 'Situação'},
+  {chave: 'item_especifico', rotulo: 'Item específico'}
+];
+const BQ_NOMES_TIPO = {normal: 'Normais', situacao: 'Situação', item_especifico: 'Item específico'};
+const BQ_N_CORES = 8;                       // paleta fixa .bq-cor-0 ... .bq-cor-7
+let bqDados = null;
+let bqEdital = 'nova';
+let bqTipo = 'todas';
+let bqSoBuracos = false;
+let bqCarregando = false;
+let bqFalhou = false;
+const bqFechados = new Set();               // "edital|módulo" dos blocos fechados (enquanto o app estiver aberto)
+let bqPubsTela = [];                        // publicações desenhadas agora - o toque no nome usa o índice
+
+function bqTexto(v){ return escapeHtml(String(v == null ? '' : v)); }
+function bqLerCache(){
+  try{ const t = localStorage.getItem(BQ_CHAVE_CACHE); const d = t ? JSON.parse(t) : null; return d && Array.isArray(d.celulas) ? d : null; }catch(_){ return null; }
+}
+function bqGravarCache(d){ try{ localStorage.setItem(BQ_CHAVE_CACHE, JSON.stringify(d)); }catch(_){} }
+
+// chamada pelo trocarAba('banco')
+function pqEntrarBancoQuestoesVF(){
+  if(!bqDados) bqDados = bqLerCache();
+  bqRenderizar();
+  bqCarregar();
+}
+
+async function bqCarregar(){
+  if(bqCarregando) return;
+  bqCarregando = true;
+  bqFalhou = false;
+  bqAtualizarBotao();
+  try{
+    const {data, error} = await sb.rpc('mapa_banco');
+    if(error || !data || !Array.isArray(data.celulas)) throw (error || new Error('resposta vazia'));
+    const antes = bqDados ? JSON.stringify([bqDados.celulas, bqDados.fora_do_escopo]) : null;
+    const depois = JSON.stringify([data.celulas, data.fora_do_escopo]);
+    bqDados = data;
+    bqGravarCache(data);
+    bqCarregando = false;
+    if(antes !== depois) bqRenderizar();
+    else bqAtualizarBotao();
+  }catch(e){
+    console.warn('mapa_banco:', e && e.message ? e.message : e);
+    bqCarregando = false;
+    bqFalhou = true;
+    bqRenderizar();
+  }
+}
+
+function bqHoraAtualizacao(){
+  if(!bqDados || !bqDados.atualizado_em) return '';
+  const d = new Date(bqDados.atualizado_em);
+  if(isNaN(d)) return '';
+  const hh = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  const hoje = new Date();
+  if(d.toDateString() === hoje.toDateString()) return 'às ' + hh;
+  return 'em ' + String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ', ' + hh;
+}
+function bqHtmlBotao(){
+  const rotulo = bqCarregando ? 'Atualizando…' : (bqDados ? 'Atualizado ' + bqHoraAtualizacao() : 'Atualizar');
+  return `<button type="button" id="bq-atualizar" class="bq-atualizar${bqCarregando ? ' girando' : ''}" onclick="bqCarregar()" title="Atualizar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+    <span>${bqTexto(rotulo)}</span></button>`;
+}
+function bqAtualizarBotao(){
+  const b = document.getElementById('bq-atualizar');
+  if(b) b.outerHTML = bqHtmlBotao();
+}
+
+// cor de cada autor: paleta fixa, pela ordem alfabética do nome (os dois
+// editais juntos) - a mesma pessoa tem sempre a mesma cor
+function bqCoresAutores(){
+  const nomes = new Set();
+  (bqDados?.celulas || []).forEach(c => Object.keys(c.autores || {}).forEach(n => nomes.add(n)));
+  const mapa = {};
+  [...nomes].sort((a, b) => a.localeCompare(b, 'pt-BR', {sensitivity: 'base'})).forEach((n, i) => { mapa[n] = 'bq-cor-' + (i % BQ_N_CORES); });
+  return mapa;
+}
+function bqValor(c){
+  if(bqTipo === 'todas') return Number(c.total) || 0;
+  return Number((c.tipos || {})[bqTipo]) || 0;
+}
+function bqEstado(n){ return n <= 0 ? 'vazio' : (n < BQ_LIMITE_CHEIO ? 'pouco' : 'cheio'); }
+function bqRotuloCap(c){ return c.capitulo === 'doc' ? 'doc' : String(c.capitulo); }
+
+// agrupa as células do edital escolhido em módulo > publicação, mantendo a
+// ordem em que vieram (a consulta já manda ordenado)
+function bqAgrupar(){
+  const modulos = [];
+  const porMod = new Map();
+  (bqDados?.celulas || []).forEach((c, idx) => {
+    if(c.edital !== bqEdital) return;
+    let m = porMod.get(c.modulo);
+    if(!m){ m = {nome: c.modulo, pubs: [], porPub: new Map()}; porMod.set(c.modulo, m); modulos.push(m); }
+    let p = m.porPub.get(c.publicacao);
+    if(!p){ p = {nome: c.publicacao, modulo: c.modulo, caps: []}; m.porPub.set(c.publicacao, p); m.pubs.push(p); }
+    p.caps.push({c, idx});
+  });
+  return modulos;
+}
+
+function bqRenderizar(){
+  const raiz = document.getElementById('bq-raiz');
+  if(!raiz) return;
+  const topo = `
+    <div class="bq-topo">
+      <div style="min-width:0">
+        <h2 class="bq-titulo">Banco de questões</h2>
+        <p class="bq-sub">Quantas questões cada capítulo tem e quem postou. Onde está vazio, falta alguém fazer.</p>
+      </div>
+      ${bqHtmlBotao()}
+    </div>`;
+  if(!bqDados){
+    raiz.innerHTML = topo + (bqFalhou
+      ? `<div class="card-questao bq-estado">Não consegui carregar o mapa do banco agora.<div style="margin-top:12px"><button type="button" class="vf-prog-btn" onclick="bqCarregar()">Tentar de novo</button></div></div>`
+      : `<svg class="loading-spinner" viewBox="0 0 50 50"><circle cx="25" cy="25" r="20" fill="none" stroke="#999" stroke-width="4" stroke-linecap="round"><animate attributeName="stroke-dasharray" dur="1.5s" values="1,150;90,150;1,150" repeatCount="indefinite"/><animate attributeName="stroke-dashoffset" dur="1.5s" values="0;-35;-125" repeatCount="indefinite"/><animateTransform attributeName="transform" type="rotate" from="0 25 25" to="360 25 25" dur="2s" repeatCount="indefinite"/></circle></svg>`);
+    return;
+  }
+  const aviso = bqFalhou
+    ? `<div class="bq-aviso"><span>Não consegui atualizar agora. Mostrando o último resultado guardado.</span><button type="button" class="vf-prog-btn" onclick="bqCarregar()">Tentar de novo</button></div>`
+    : '';
+  const abas = `<div class="vf-prog-linha" style="margin-bottom:12px">
+      <button type="button" class="vf-prog-btn${bqEdital === 'nova' ? ' ativo' : ''}" onclick="bqTrocarEdital('nova')">Matéria nova</button>
+      <button type="button" class="vf-prog-btn${bqEdital === 'antiga' ? ' ativo' : ''}" onclick="bqTrocarEdital('antiga')">Matéria antiga</button>
+    </div>`;
+
+  const cores = bqCoresAutores();
+  const celsEdital = bqDados.celulas.filter(c => c.edital === bqEdital);
+  // resumo: sempre com todos os tipos (os autores não vêm separados por tipo)
+  const totalQ = celsEdital.reduce((s, c) => s + (Number(c.total) || 0), 0);
+  const capsCom = celsEdital.filter(c => (Number(c.total) || 0) > 0).length;
+  const autores = {};
+  celsEdital.forEach(c => Object.entries(c.autores || {}).forEach(([n, v]) => { autores[n] = (autores[n] || 0) + (Number(v) || 0); }));
+  const listaAutores = Object.entries(autores).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'));
+  const card = (rot, val) => `<div class="card-questao" style="padding:12px 10px;margin:0;min-width:0"><div class="bq-num-rot">${rot}</div><div class="bq-num-val">${val}</div></div>`;
+  const resumo = `
+    <div class="bq-resumo">
+      ${card('Questões', totalQ)}
+      ${card('Capítulos com questão', `${capsCom}<small> de ${celsEdital.length}</small>`)}
+      ${card('Capítulos vazios', celsEdital.length - capsCom)}
+      ${card('Pessoas que postaram', listaAutores.length)}
+    </div>
+    ${totalQ > 0 ? `<div class="bq-barra">${listaAutores.map(([n, v]) => `<span class="${cores[n]}" style="width:${(v / totalQ * 100).toFixed(3)}%" title="${bqTexto(n)}: ${v}"></span>`).join('')}</div>
+    <div class="bq-legenda-autores">${listaAutores.map(([n, v]) => `<span><i class="${cores[n]}"></i>${bqTexto(n)} · ${v}</span>`).join('')}</div>` : ''}`;
+
+  const filtroTipo = `<div class="vf-prog-linha bq-tipos">${BQ_TIPOS.map(t =>
+    `<button type="button" class="vf-prog-btn${bqTipo === t.chave ? ' ativo' : ''}" onclick="bqTrocarTipo('${t.chave}')">${t.rotulo}</button>`).join('')}</div>`;
+
+  const modulos = bqAgrupar();
+  const controles = `<div class="vf-prog-linha" style="margin-top:8px">
+      <button type="button" class="vf-prog-btn${bqSoBuracos ? ' ativo' : ''}" onclick="bqAlternarBuracos()">Só os buracos</button>
+      <button type="button" class="vf-prog-btn" onclick="bqAbrirTodos(true)">Abrir todos</button>
+      <button type="button" class="vf-prog-btn" onclick="bqAbrirTodos(false)">Fechar todos</button>
+    </div>`;
+  const legenda = `<div class="bq-legenda">
+      <span><span class="bq-chip vazio"></span>Vazio</span>
+      <span><span class="bq-chip pouco"></span>1 a ${BQ_LIMITE_CHEIO - 1}</span>
+      <span><span class="bq-chip cheio"></span>${BQ_LIMITE_CHEIO} ou mais</span>
+    </div>`;
+
+  bqPubsTela = [];
+  const blocos = modulos.map(m => {
+    const chave = bqEdital + '|' + m.nome;
+    const aberto = !bqFechados.has(chave);
+    let totMod = 0, capsModCom = 0, capsMod = 0;
+    const pubsHtml = m.pubs.map(p => {
+      let totPub = 0;
+      const chips = p.caps.map(({c, idx}) => {
+        const n = bqValor(c);
+        totPub += n; capsMod++; if(n > 0) capsModCom++;
+        if(bqSoBuracos && n > 0) return '';
+        const est = bqEstado(n);
+        return `<button type="button" class="bq-chip ${est}" onclick="bqAbrirCapitulo(event,${idx})" title="${bqTexto(p.nome)} · ${bqTexto(bqRotuloCap(c))}: ${n}">
+          <span class="bq-chip-cap">${bqTexto(bqRotuloCap(c))}</span><span class="bq-chip-n">${n > 0 ? n : '–'}</span></button>`;
+      }).join('');
+      totMod += totPub;
+      if(bqSoBuracos && !chips) return '';
+      const iPub = bqPubsTela.push(p) - 1;
+      return `<div class="bq-pub">
+        <div class="bq-pub-cab"><button type="button" class="bq-pub-nome" onclick="bqAbrirPublicacao(event,${iPub})">${bqTexto(p.nome)}</button><span class="bq-pub-total">${totPub}</span></div>
+        <div class="bq-chips">${chips}</div>
+      </div>`;
+    }).join('');
+    if(bqSoBuracos && !pubsHtml) return '';
+    return `<div class="card-questao bq-mod">
+      <div class="bq-mod-cab" onclick="bqAlternarModulo('${encodeURIComponent(chave)}')">
+        <div class="bq-mod-nome">${bqTexto(m.nome)}</div>
+        <div class="bq-mod-info"><b>${totMod}</b> ${totMod === 1 ? 'questão' : 'questões'}<br>${capsModCom} de ${capsMod} capítulos com questão</div>
+        <span class="chev${aberto ? ' open' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span>
+      </div>
+      ${aberto ? `<div class="bq-mod-corpo">${pubsHtml}</div>` : ''}
+    </div>`;
+  }).join('');
+  const semBlocos = !blocos.trim()
+    ? `<div class="card-questao bq-estado">${bqSoBuracos ? 'Nenhum buraco aqui: todos os capítulos têm questão' + (bqTipo !== 'todas' ? ' desse tipo' : '') + '.' : 'Nenhum capítulo nesta lista.'}</div>`
+    : '';
+  const fora = Number(bqDados.fora_do_escopo) || 0;
+  const rodape = fora > 0 ? `<div class="bq-rodape">${fora} ${fora === 1 ? 'questão está' : 'questões estão'} em capítulos fora da lista.</div>` : '';
+  raiz.innerHTML = topo + aviso + abas + resumo + filtroTipo + controles + legenda + blocos + semBlocos + rodape;
+}
+
+function bqTrocarEdital(e){ if(bqEdital === e) return; bqEdital = e; bqFecharPainel(); bqRenderizar(); }
+function bqTrocarTipo(t){ if(bqTipo === t) return; bqTipo = t; bqRenderizar(); }
+function bqAlternarBuracos(){ bqSoBuracos = !bqSoBuracos; bqRenderizar(); }
+function bqAlternarModulo(chaveCod){
+  const chave = decodeURIComponent(chaveCod);
+  if(bqFechados.has(chave)) bqFechados.delete(chave); else bqFechados.add(chave);
+  bqRenderizar();
+}
+function bqAbrirTodos(abrir){
+  bqAgrupar().forEach(m => { const k = bqEdital + '|' + m.nome; if(abrir) bqFechados.delete(k); else bqFechados.add(k); });
+  bqRenderizar();
+}
+
+// ---- painel do capítulo / da publicação ----
+function bqSomar(cels){
+  const autores = {}, tipos = {};
+  let total = 0, com = 0;
+  cels.forEach(c => {
+    const t = Number(c.total) || 0;
+    total += t; if(t > 0) com++;
+    Object.entries(c.autores || {}).forEach(([n, v]) => { autores[n] = (autores[n] || 0) + (Number(v) || 0); });
+    Object.entries(c.tipos || {}).forEach(([n, v]) => { tipos[n] = (tipos[n] || 0) + (Number(v) || 0); });
+  });
+  return {total, com, autores, tipos};
+}
+function bqHtmlPainel(titulo, sub, s){
+  const cores = bqCoresAutores();
+  const autores = Object.entries(s.autores).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'));
+  const corpo = s.total <= 0
+    ? `<div class="bq-p-buraco">Nenhuma questão ainda. Este é um buraco do banco.</div>`
+    : `<div class="vf-secao-titulo" style="margin-top:16px">Quem postou</div>
+       ${autores.map(([n, v]) => `<div class="bq-p-autor"><span>${bqTexto(n)}</span><b>${v}</b><span class="bq-p-trilho"><span class="${cores[n]}" style="width:${(v / s.total * 100).toFixed(2)}%"></span></span></div>`).join('')}
+       <div class="vf-secao-titulo" style="margin-top:14px">Por tipo</div>
+       ${['normal', 'situacao', 'item_especifico'].map(k => `<div class="bq-p-tipo"><span>${BQ_NOMES_TIPO[k]}</span><b>${Number(s.tipos[k]) || 0}</b></div>`).join('')}`;
+  return `<div class="bq-p-cab">
+      <div style="min-width:0"><div class="bq-p-titulo">${bqTexto(titulo)}</div>${sub ? `<div class="bq-p-sub">${bqTexto(sub)}</div>` : ''}</div>
+      <button type="button" class="bq-p-fechar" onclick="bqFecharPainel()" title="Fechar"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+    <div class="bq-p-total">${s.total} <small>${s.total === 1 ? 'questão' : 'questões'}</small></div>
+    ${corpo}`;
+}
+function bqAbrirCapitulo(ev, idx){
+  if(ev) ev.stopPropagation();
+  const c = bqDados?.celulas?.[idx];
+  if(!c) return;
+  const sub = c.capitulo === 'doc' ? 'Documento único' : (/^\d+$/.test(String(c.capitulo)) ? 'Capítulo ' + c.capitulo : String(c.capitulo));
+  bqMostrarPainel(bqHtmlPainel(c.publicacao, sub, bqSomar([c])), ev && ev.currentTarget);
+}
+function bqAbrirPublicacao(ev, iPub){
+  if(ev) ev.stopPropagation();
+  const p = bqPubsTela[iPub];
+  if(!p) return;
+  const cels = (bqDados?.celulas || []).filter(c => c.edital === bqEdital && c.modulo === p.modulo && c.publicacao === p.nome);
+  const s = bqSomar(cels);
+  const sub = `Publicação inteira · ${s.com} de ${cels.length} ${cels.length === 1 ? 'capítulo' : 'capítulos'} com questão`;
+  bqMostrarPainel(bqHtmlPainel(p.nome, sub, s), ev && ev.currentTarget);
+}
+function bqMostrarPainel(html, ancora){
+  let painel = document.getElementById('bq-painel');
+  if(!painel){
+    painel = document.createElement('div');
+    painel.id = 'bq-painel';
+    document.body.appendChild(painel);
+  }
+  painel.innerHTML = html;
+  const desktop = window.matchMedia('(min-width: 1100px)').matches;
+  if(desktop){
+    // cartão flutuante perto do que foi tocado, sem sair da janela
+    painel.className = 'vf-painel-inconsistencia popover';
+    painel.style.position = 'fixed';
+    painel.style.width = '340px';
+    painel.style.maxHeight = (window.innerHeight - 40) + 'px';
+    painel.style.overflowY = 'auto';
+    painel.style.zIndex = '330';
+    const r = ancora && ancora.getBoundingClientRect ? ancora.getBoundingClientRect() : {left: window.innerWidth / 2, right: window.innerWidth / 2, top: window.innerHeight / 2, bottom: window.innerHeight / 2};
+    const h = painel.offsetHeight;
+    let left = Math.min(Math.max(12, r.left), window.innerWidth - 352);
+    let top = r.bottom + 8;
+    if(top + h > window.innerHeight - 12) top = Math.max(12, r.top - 8 - h);
+    painel.style.left = left + 'px';
+    painel.style.top = top + 'px';
+  }else{
+    painel.className = 'vf-painel-inconsistencia sheet';
+    ['position', 'width', 'maxHeight', 'overflowY', 'zIndex', 'left', 'top'].forEach(k => { painel.style[k] = ''; });
+  }
+  setTimeout(() => {
+    document.addEventListener('touchstart', bqFecharPainelSeFora, {passive: true});
+    document.addEventListener('mousedown', bqFecharPainelSeFora);
+    document.addEventListener('keydown', bqFecharPainelEsc);
+  }, 0);
+}
+function bqFecharPainelSeFora(e){
+  if(e && e.target && e.target.closest && (e.target.closest('#bq-painel') || e.target.closest('.bq-chip') || e.target.closest('.bq-pub-nome'))) return;
+  bqFecharPainel();
+}
+function bqFecharPainelEsc(e){ if(e.key === 'Escape') bqFecharPainel(); }
+function bqFecharPainel(){
+  const painel = document.getElementById('bq-painel');
+  if(painel) painel.className = 'vf-painel-inconsistencia hidden';
+  document.removeEventListener('touchstart', bqFecharPainelSeFora);
+  document.removeEventListener('mousedown', bqFecharPainelSeFora);
+  document.removeEventListener('keydown', bqFecharPainelEsc);
+}
+window.addEventListener('resize', () => { if(document.getElementById('bq-painel')?.classList.contains('popover')) bqFecharPainel(); });
 </script>
 </body>
 </html>
