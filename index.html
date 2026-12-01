@@ -1501,6 +1501,9 @@ html[data-tema="escuro"] #pq-teclado{--tk-fundo:rgba(44,44,46,0.86);--tk-tecla:#
 .bq-barra span{display:block;height:100%}
 .bq-legenda-autores{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:var(--fs-b);color:#666}
 .bq-legenda-autores i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.bq-chip.cor-forte{color:#fff;border-color:transparent;text-shadow:0 1px 2px rgba(0,0,0,.45)}
+.bq-chip.cor-clara{color:#2A2A2A;border-color:transparent}
+.bq-cor-luzzi{background:#1F6FC2}.bq-cor-pantoja{background:#2F8F3A}.bq-cor-altair{background:#D9A400}
 .bq-cor-0{background:#B23A34}.bq-cor-1{background:#0C447C}.bq-cor-2{background:#3B6D11}.bq-cor-3{background:#C07A12}
 .bq-cor-4{background:#3C3489}.bq-cor-5{background:#2D6A53}.bq-cor-6{background:#8A2E6B}.bq-cor-7{background:#6B6A63}
 .bq-legenda{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:var(--fs-b);color:#888;margin:16px 0 10px}
@@ -3568,7 +3571,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-01-372';
+const VERSAO_APP = '2026-12-01-373';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -33611,12 +33614,53 @@ function bqCoresAutores(){
   const nomes = new Set();
   (bqDados?.celulas || []).forEach(c => Object.keys(c.autores || {}).forEach(n => nomes.add(n)));
   const mapa = {};
-  [...nomes].sort((a, b) => a.localeCompare(b, 'pt-BR', {sensitivity: 'base'})).forEach((n, i) => { mapa[n] = 'bq-cor-' + (i % BQ_N_CORES); });
+  // (v373) cores fixas, escolhidas pelo Carlos: Luzzi azul, Pantoja verde,
+  // Altair amarelo. Quem aparecer depois pega, pela ordem alfabética, uma das
+  // cores que sobram (magenta, verde-petróleo, ocre, cinza)
+  const BQ_CORES_FIXAS = {luzzi: 'bq-cor-luzzi', pantoja: 'bq-cor-pantoja', altair: 'bq-cor-altair'};
+  const BQ_CORES_LIVRES = ['bq-cor-6', 'bq-cor-5', 'bq-cor-3', 'bq-cor-7'];
+  let i = 0;
+  [...nomes].sort((a, b) => a.localeCompare(b, 'pt-BR', {sensitivity: 'base'})).forEach(n => {
+    mapa[n] = BQ_CORES_FIXAS[n.trim().toLowerCase()] || BQ_CORES_LIVRES[i++ % BQ_CORES_LIVRES.length];
+  });
   return mapa;
 }
 function bqValor(c){
   if(bqTipo === 'todas') return Number(c.total) || 0;
   return Number((c.tipos || {})[bqTipo]) || 0;
+}
+// (v373) faixa embaixo do chip: quem postou naquele capítulo, cada pessoa com
+// a largura proporcional ao que postou (do tipo escolhido no filtro).
+// c.por_autor = {nome: {tipo: n}}, vindo do mapa_banco
+function bqPartesAutores(c){
+  const pa = c.por_autor;
+  const partes = [];
+  if(pa){
+    Object.entries(pa).forEach(([nome, tipos]) => {
+      const n = bqTipo === 'todas' ? Object.values(tipos || {}).reduce((s, v) => s + (Number(v) || 0), 0) : (Number((tipos || {})[bqTipo]) || 0);
+      if(n > 0) partes.push([nome, n]);
+    });
+  } else if(bqTipo === 'todas'){
+    Object.entries(c.autores || {}).forEach(([nome, v]) => { if(Number(v) > 0) partes.push([nome, Number(v)]); });
+  }
+  return partes.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'));
+}
+// cor cheia e cor clara de cada classe de pessoa. O chip do capítulo é pintado
+// inteiro com as cores de quem postou, em faixas deitadas (uma em cima da
+// outra), cada faixa com a altura proporcional ao que a pessoa postou. Com
+// menos de BQ_LIMITE_CHEIO questões no capítulo, usa as cores claras.
+const BQ_HEX = {
+  'bq-cor-luzzi': ['#1F6FC2', '#BBD6F2'], 'bq-cor-pantoja': ['#2F8F3A', '#BFE3C3'], 'bq-cor-altair': ['#D9A400', '#F2E2A0'],
+  'bq-cor-6': ['#8A2E6B', '#E6C6DB'], 'bq-cor-5': ['#2D6A53', '#C5E0D6'], 'bq-cor-3': ['#C07A12', '#F0DDB8'], 'bq-cor-7': ['#6B6A63', '#DAD9D4']
+};
+function bqFundoChip(c, cores, claro){
+  const partes = bqPartesAutores(c);
+  const tot = partes.reduce((s, p) => s + p[1], 0);
+  const hex = nome => (BQ_HEX[cores[nome]] || BQ_HEX['bq-cor-7'])[claro ? 1 : 0];
+  if(tot <= 0) return claro ? '#DAD9D4' : '#6B6A63';
+  if(partes.length === 1) return hex(partes[0][0]);
+  let a = 0;
+  return 'linear-gradient(180deg,' + partes.map(([nome, n]) => { const b = a + n / tot * 100; const t = `${hex(nome)} ${a.toFixed(2)}% ${b.toFixed(2)}%`; a = b; return t; }).join(',') + ')';
 }
 function bqEstado(n){ return n <= 0 ? 'vazio' : (n < BQ_LIMITE_CHEIO ? 'pouco' : 'cheio'); }
 function bqRotuloCap(c){ return c.capitulo === 'doc' ? 'doc' : String(c.capitulo); }
@@ -33692,8 +33736,9 @@ function bqRenderizar(){
     </div>`;
   const legenda = `<div class="bq-legenda">
       <span><span class="bq-chip vazio"></span>Vazio</span>
-      <span><span class="bq-chip pouco"></span>1 a ${BQ_LIMITE_CHEIO - 1}</span>
-      <span><span class="bq-chip cheio"></span>${BQ_LIMITE_CHEIO} ou mais</span>
+      <span><span class="bq-chip cor-clara" style="background:#BBD6F2"></span>1 a ${BQ_LIMITE_CHEIO - 1}: cor clara</span>
+      <span><span class="bq-chip cor-forte" style="background:#1F6FC2"></span>${BQ_LIMITE_CHEIO} ou mais: cor cheia</span>
+      <span>A cor é de quem postou; com mais de uma pessoa, a faixa de cada uma tem a altura do que ela postou.</span>
     </div>`;
 
   bqPubsTela = [];
@@ -33708,7 +33753,8 @@ function bqRenderizar(){
         totPub += n; capsMod++; if(n > 0) capsModCom++;
         if(bqSoBuracos && n > 0) return '';
         const est = bqEstado(n);
-        return `<button type="button" class="bq-chip ${est}" onclick="bqAbrirCapitulo(event,${idx})" title="${bqTexto(p.nome)} · ${bqTexto(bqRotuloCap(c))}: ${n}">
+        const pintura = n > 0 ? ` style="background:${bqFundoChip(c, cores, est === 'pouco')}"` : '';
+        return `<button type="button" class="bq-chip ${n > 0 ? (est === 'pouco' ? 'cor-clara' : 'cor-forte') : 'vazio'}"${pintura} onclick="bqAbrirCapitulo(event,${idx})" title="${bqTexto(p.nome)} · ${bqTexto(bqRotuloCap(c))}: ${n}">
           <span class="bq-chip-cap">${bqTexto(bqRotuloCap(c))}</span><span class="bq-chip-n">${n > 0 ? n : '–'}</span></button>`;
       }).join('');
       totMod += totPub;
