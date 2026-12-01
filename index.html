@@ -1627,6 +1627,14 @@ html[data-tema="escuro"] .pp-botao-num b{color:#EDEAE3 !important}
 html[data-tema="escuro"] .pp-botao-sub,html[data-tema="escuro"] .pp-botao-num span,html[data-tema="escuro"] .pp-ritmo-meta,html[data-tema="escuro"] .pp-ritmo .bq-num-val small{color:#9D9A93 !important}
 html[data-tema="escuro"] .pp-lista .pp-dia-tag{color:#E07C6F}
 html[data-tema="escuro"] .pp-lista .pq-mapa-linha.pp-baixo .pq-mapa-nome,html[data-tema="escuro"] .pp-lista .pq-mapa-linha.pp-baixo .pp-acerto{color:#EBA09A}
+/* (v372) chip da pré-prova = botão de voltar: setinha antes do relógio. A
+   setinha ocupa o espaço que sai do respiro (padding/gap menores), então o
+   chip fica do mesmo tamanho e a linha "N de M certas" não quebra */
+.pq-chip-fila-flash.pq-chip-voltar{cursor:pointer;gap:4px;padding-left:7px;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+.pq-chip-fila-flash.pq-chip-voltar:active{background:#F2F2F0}
+.pq-chip-fila-flash .pq-chip-seta{width:11px;height:11px;color:#888;margin-right:-1px}
+html[data-tema="escuro"] .pq-chip-fila-flash.pq-chip-voltar:active{background:#1C1C1B}
+html[data-tema="escuro"] .pq-chip-fila-flash .pq-chip-seta{color:#9D9A93}
 </style>
 <script>
 /* ============================================================
@@ -3560,7 +3568,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-01-371';
+const VERSAO_APP = '2026-12-01-372';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -21077,6 +21085,8 @@ function vfChipFilaFlashVF(){
   const t = vfTarefaFilaFlashAtivaVF;
   if(!t) return '';
   // (05/11 -340) opção 5: contador discreto à direita da linha "N de M certas" - relógio vermelho + "29 de 37"
+  // (v372) no treino da pré-prova o chip é o botão de voltar pra lista: setinha antes, toque leva pra tela
+  if(t.preProva) return `<span class="pq-chip-fila-flash pq-chip-voltar" id="vf-chip-fila-flash" role="button" tabindex="0" title="Voltar à pré-prova · ${escapeHtml(t.rotulo)}" onclick="vfVoltarPreProvaVF()"><svg class="pq-chip-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span>${vfChipFilaFlashTextoVF(t)}</span></span>`;
   return `<span class="pq-chip-fila-flash" id="vf-chip-fila-flash" title="${escapeHtml(t.rotulo)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span>${vfChipFilaFlashTextoVF(t)}</span></span>`;
 }
 function vfContarRespostaFilaFlashVF(questaoVfId, acertou){
@@ -34268,6 +34278,19 @@ document.addEventListener('visibilitychange', () => {
                                 preProva: {pendentes: new Set(s.tarefa.pendentes || []), origem: s.tarefa.origem}};
   }catch(e){}
 })();
+
+// (v372) voltar à lista da pré-prova no meio do treino: só troca de tela.
+// A sessão do Flash segue (não pausa nem encerra) e a lista fixa fica como
+// está - tocar em outro capítulo monta outra. A tela recarrega do banco
+// depois que as respostas em voo forem gravadas, pra linha mostrar o que
+// falta de verdade (sem isso a última resposta podia ainda não ter chegado)
+async function vfVoltarPreProvaVF(){
+  vfPreProvaUltimaCargaVF = Date.now(); // segura a recarga imediata da entrada na tela
+  trocarAba('pre-prova');
+  const ate = Date.now() + 4000;
+  while(escritasPendentesVF.size && Date.now() < ate) await new Promise(r => setTimeout(r, 120));
+  vfCarregarPreProvaVF(true);
+}
 </script>
 </body>
 </html>
