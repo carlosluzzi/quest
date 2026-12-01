@@ -1666,6 +1666,16 @@ html[data-tema="escuro"] .pp-acerto-baixo{color:#EBA09A !important}
 html[data-tema="escuro"] .bq-chip.pp-chip-plano::after{background:#E07C6F}
 html[data-tema="escuro"] .bq-chip.cheio.pp-chip-plano::after{background:#fff}
 html[data-tema="escuro"] .bq-chip.pp-chip-mal{box-shadow:0 0 0 2px #E0B23C}
+/* (v378) mapa da pré-prova: cor do chip pelo quanto do capítulo já foi feito.
+   Os três tons ficam aqui para trocar fácil (fundo e texto de cada um) */
+:root{--pp-mapa-0:#B23A34;--pp-mapa-0-txt:#FFFFFF;--pp-mapa-10:#DB7A72;--pp-mapa-10-txt:#FFFFFF;--pp-mapa-30:#F6DCD9;--pp-mapa-30-txt:#8A2A25}
+html[data-tema="escuro"]{--pp-mapa-0:#9C2F2A;--pp-mapa-0-txt:#FFFFFF;--pp-mapa-10:#6A2723;--pp-mapa-10-txt:#F6CFCA;--pp-mapa-30:#33201E;--pp-mapa-30-txt:#E8958B}
+.bq-chip.pp-faixa-0{background:var(--pp-mapa-0) !important;border-color:var(--pp-mapa-0) !important;color:var(--pp-mapa-0-txt) !important}
+.bq-chip.pp-faixa-10{background:var(--pp-mapa-10) !important;border-color:var(--pp-mapa-10) !important;color:var(--pp-mapa-10-txt) !important}
+.bq-chip.pp-faixa-30{background:var(--pp-mapa-30) !important;border-color:var(--pp-mapa-30) !important;color:var(--pp-mapa-30-txt) !important}
+.bq-chip.pp-chip.vazio{opacity:.55;cursor:default}
+.bq-chip.pp-chip .bq-chip-n:empty{display:none}
+.bq-chip.pp-chip{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 </style>
 <script>
 /* ============================================================
@@ -3599,7 +3609,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-01-377';
+const VERSAO_APP = '2026-12-01-379';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -12204,7 +12214,7 @@ async function vfConfirmarExclusaoBibliotecaVF(id){
   if(typeof vfIrmasCacheVF !== 'undefined'){ vfIrmasCacheVF.delete(id); vfIrmasEmVooVF.delete(id); }
   // upsert com ignoreDuplicates: se já estivesse excluída, é ignorada em
   // silêncio em vez de derrubar a escrita (chave é usuario_id+questao_vf_id)
-  const {error} = await sb.from('exclusoes_vf').upsert(
+  const {error} = await (typeof vfPPEstruturaVelhaVF === 'function' && vfPPEstruturaVelhaVF(), sb.from('exclusoes_vf')).upsert(
     [{usuario_id: usuarioAtual.id, questao_vf_id: id, motivo: null}],
     {onConflict: 'usuario_id,questao_vf_id', ignoreDuplicates: true}
   );
@@ -15160,7 +15170,7 @@ async function vfGravarCachePoolVF(lista){
 // Número/Lista/Data, importar) invalida o "fresco": a próxima carga de pool
 // faz uma diferença rápida antes de filtrar, pra refletir o que mudou
 function vfInvalidarListaCompactaVF(){ if(vfListaCompactaVF) vfListaCompactaVF.sincronizadoEm = 0; }
-function vfQuestoesVfEscritaVF(){ vfInvalidarListaCompactaVF(); return sb.from('questoes_vf'); }
+function vfQuestoesVfEscritaVF(){ vfInvalidarListaCompactaVF(); if(typeof vfPPEstruturaVelhaVF === 'function') vfPPEstruturaVelhaVF(); /* (v378) mapa da pré-prova refaz a estrutura */ return sb.from('questoes_vf'); }
 async function vfObterListaCompactaVF(){
   if(vfListaCompactaEmVooVF) return vfListaCompactaEmVooVF;
   vfListaCompactaEmVooVF = (async () => {
@@ -20285,7 +20295,7 @@ async function responderVF(resposta){
   estadoVF.respondidasSessao++;
   vfPreaquecerPanoramaVF(2500); // (-367) mantém o panorama em dia depois de cada resposta (espera a gravação)
   if(acertou) estadoVF.acertosSessao++;
-  vfContarRespostaFilaFlashVF(item.id, acertou); // (05/11) só o chip "Faltam: N de M" da tarefa do Flash de hoje - não toca no registro
+  vfContarRespostaFilaFlashVF(item.id, acertou, Math.round(tempoS*1000)); // (05/11) (v378: + tempo, pro contador do dia) só o chip "Faltam: N de M" da tarefa do Flash de hoje - não toca no registro
   vfPersistirEstadoSessaoVF(); // guarda o estado real da sessão - sem isso, fechar e reabrir o app "zerava" as questões da sessão mesmo com a sessão ainda pausada/ativa
 
   const estadoAntes = item.estado;
@@ -21153,7 +21163,8 @@ function vfChipFilaFlashVF(){
   if(t.preProva) return `<span class="pq-chip-fila-flash pq-chip-voltar" id="vf-chip-fila-flash" role="button" tabindex="0" title="Voltar à pré-prova · ${escapeHtml(t.rotulo)}" onclick="vfVoltarPreProvaVF()"><svg class="pq-chip-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span>${vfChipFilaFlashTextoVF(t)}</span></span>`;
   return `<span class="pq-chip-fila-flash" id="vf-chip-fila-flash" title="${escapeHtml(t.rotulo)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span>${vfChipFilaFlashTextoVF(t)}</span></span>`;
 }
-function vfContarRespostaFilaFlashVF(questaoVfId, acertou){
+function vfContarRespostaFilaFlashVF(questaoVfId, acertou, tempoMs){
+  if(typeof vfPPSomarRespostaHojeVF === 'function') vfPPSomarRespostaHojeVF(!!acertou, tempoMs); // (v378) contador do dia da pré-prova, na hora
   if(typeof vfPreProvaMarcarVelhoVF === 'function') vfPreProvaMarcarVelhoVF(); // (v371) qualquer resposta: a pré-prova reconta na próxima abertura
   const t = vfTarefaFilaFlashAtivaVF;
   if(t && t.preProva){ vfContarRespostaPreProvaVF(t, questaoVfId, !!acertou); return; } // (v371) treino da pré-prova
@@ -26094,7 +26105,7 @@ async function vfExecutarExclusaoVF(idsExcluir, linhasInsert, nomeModal){
   // entre a busca e a confirmação (raríssimo, mas possível), essa linha
   // é ignorada silenciosamente em vez de derrubar o insert inteiro
   idsExcluir.forEach(id => { vfIrmasCacheVF.delete(id); vfIrmasEmVooVF.delete(id); }); // a família mudou - a próxima pergunta ao banco tem que ser de verdade
-  const {error} = await sb.from('exclusoes_vf').upsert(linhasInsert, {onConflict: 'usuario_id,questao_vf_id', ignoreDuplicates: true});
+  const {error} = await (typeof vfPPEstruturaVelhaVF === 'function' && vfPPEstruturaVelhaVF(), sb.from('exclusoes_vf')).upsert(linhasInsert, {onConflict: 'usuario_id,questao_vf_id', ignoreDuplicates: true});
   if(error){
     questoesRemovidas.forEach(q => { if(!estadoVF.pool.some(i => i.id === q.id)) estadoVF.pool.push(q); });
     vfMostrarAvisoVF(idsExcluir.length > 1 ? 'Não consegui salvar as exclusões. As questões podem reaparecer nessa sessão.' : 'Não consegui salvar a exclusão. A questão pode reaparecer nessa sessão.');
@@ -33957,6 +33968,10 @@ window.addEventListener('resize', () => { if(document.getElementById('bq-painel'
 // caminho normal do Flash (responderVF -> log_respostas_vf, repeticao_vf,
 // sessoes_vf), então a contagem daqui e a do "Flash de hoje" leem o mesmo log
 // ============================================================
+// (v378) abas do plano ("A fazer" e "Feito") desligadas: a tela abre direto no
+// contador do dia + mapa e não chama pre_prova_vf. O código delas fica aqui;
+// no próximo simulado é só voltar para true
+const VF_PREPROVA_ABAS_PLANO = false;
 let vfPreProvaDadosVF = null;          // último retorno de pre_prova_vf (null = sem plano)
 let vfPreProvaCarregouVF = false;      // já houve pelo menos uma resposta (com ou sem plano)
 let vfPreProvaUltimaCargaVF = 0;
@@ -33981,6 +33996,14 @@ function vfPreProvaAvisarVF(texto){
 async function vfCarregarPreProvaVF(forcar){
   if(!usuarioAtual) return;
   if(!temAcessoFlashVF()){ vfPreProvaDadosVF = null; vfRenderizarPreProvaVF(); return; }
+  // (v379) abas do plano desligadas: a Início não busca mais o plano - o botão
+  // mostra o contador do dia (cards hoje de 800), do progresso leve do mapa
+  if(!VF_PREPROVA_ABAS_PLANO){
+    vfPPLerCacheVF();
+    vfRenderizarPreProvaVF();
+    if(forcar || Date.now() - vfPPUltimoProgVF > 15000) vfPPCarregarProgressoVF();
+    return;
+  }
   if(vfPreProvaCarregandoVF) return;
   if(!forcar && Date.now() - vfPreProvaUltimaCargaVF < 15000){ vfRenderizarPreProvaVF(); return; }
   vfPreProvaCarregandoVF = true; vfPreProvaErroVF = '';
@@ -34007,6 +34030,7 @@ async function vfCarregarPreProvaVF(forcar){
 function vfEntrarPreProvaVF(){
   // a tela não tem item próprio no menu: deixa a Início acesa, que é de onde se chega
   document.querySelectorAll('#bottom-nav .nav-item').forEach(item => item.classList.toggle('active', item.dataset.aba === 'inicio'));
+  if(!VF_PREPROVA_ABAS_PLANO){ vfPreProvaAbaVF = 'mapa'; vfCarregarMapaPreProvaVF(false); return; } // (v378) só contador + mapa, sem pre_prova_vf
   vfRenderizarPreProvaVF();
   vfCarregarPreProvaVF(false);
   if(vfPreProvaAbaVF === 'mapa') vfCarregarMapaPreProvaVF(false); // (v374)
@@ -34040,6 +34064,17 @@ function vfRenderizarBotaoPreProvaVF(){
   const el = document.getElementById('pq-pre-prova-botao');
   if(!el) return;
   if(!usuarioAtual || !temAcessoFlashVF()){ el.innerHTML = ''; return; }
+  if(!VF_PREPROVA_ABAS_PLANO){ // (v379) botão com o contador do dia, no lugar dos cards do dia do plano
+    const h = (vfPPProgressoVF && vfPPProgressoVF.hoje) || vfPPHojeVazioVF();
+    const resp = h.respostas || 0, meta = h.meta_dia || 800;
+    el.innerHTML = `<button type="button" class="card-inicio pp-botao" onclick="trocarAba('pre-prova')">
+      <span class="pp-botao-icone">${VF_PRE_PROVA_ICONE}</span>
+      <span class="pp-botao-texto"><span class="pp-botao-titulo" style="display:block">Pré-prova</span><span class="pp-botao-sub" style="display:block">Mapa da matéria</span></span>
+      <span class="pp-botao-num"><b>${resp.toLocaleString('pt-BR')}</b><span>de ${meta.toLocaleString('pt-BR')} hoje</span></span>
+      <span class="pp-botao-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
+    </button>`;
+    return;
+  }
   const d = vfPreProvaDadosVF;
   if(!d){
     // sem plano: nada na Início. Erro sem nunca ter carregado: diz o que houve (nunca em silêncio)
@@ -34085,6 +34120,7 @@ function vfHtmlRitmoPreProvaVF(d){
   </div>`;
 }
 function vfHtmlTelaPreProvaVF(){
+  if(!VF_PREPROVA_ABAS_PLANO) return vfHtmlTelaMapaSoPreProvaVF(); // (v378)
   const d = vfPreProvaDadosVF;
   const carregando = vfPreProvaCarregandoVF || (vfPreProvaAbaVF === 'mapa' && vfPreProvaMapaCarregandoVF);
   const botaoAtualizar = `<button class="pq-flash-atualizar${carregando ? ' girando' : ''}" onclick="vfAtualizarTelaPreProvaVF()" aria-label="Atualizar">${VF_PRE_PROVA_ATUALIZAR}</button>`;
@@ -34107,7 +34143,7 @@ function vfHtmlTelaPreProvaVF(){
 }
 function vfTrocarAbaPreProvaVF(aba){ vfPreProvaAbaVF = aba; vfRenderizarPreProvaVF(); if(aba === 'mapa') vfCarregarMapaPreProvaVF(false); }
 // (v374) botão de atualizar do topo: na aba Mapa recarrega o mapa também
-function vfAtualizarTelaPreProvaVF(){ vfCarregarPreProvaVF(true); if(vfPreProvaAbaVF === 'mapa') vfCarregarMapaPreProvaVF(true); }
+function vfAtualizarTelaPreProvaVF(){ if(!VF_PREPROVA_ABAS_PLANO){ vfCarregarMapaPreProvaVF(true); return; } /* (v378) */ vfCarregarPreProvaVF(true); if(vfPreProvaAbaVF === 'mapa') vfCarregarMapaPreProvaVF(true); }
 function vfAlternarPastaPreProvaVF(chaveCodificada){
   const k = decodeURIComponent(chaveCodificada);
   if(vfPreProvaAbertasVF.has(k)) vfPreProvaAbertasVF.delete(k); else vfPreProvaAbertasVF.add(k);
@@ -34381,8 +34417,9 @@ document.addEventListener('visibilitychange', () => {
   if(document.visibilityState !== 'visible') return;
   const inicio = document.getElementById('aba-inicio');
   const tela = document.getElementById('aba-pre-prova');
-  if((tela && !tela.classList.contains('hidden')) || (inicio && !inicio.classList.contains('hidden'))) vfCarregarPreProvaVF(false);
-  if(tela && !tela.classList.contains('hidden') && vfPreProvaAbaVF === 'mapa') vfCarregarMapaPreProvaVF(false); // (v374)
+  const telaAberta = tela && !tela.classList.contains('hidden');
+  if((telaAberta && VF_PREPROVA_ABAS_PLANO) || (inicio && !inicio.classList.contains('hidden'))) vfCarregarPreProvaVF(false); // (v378) com as abas do plano desligadas a tela não chama pre_prova_vf
+  if(telaAberta && (vfPreProvaAbaVF === 'mapa' || !VF_PREPROVA_ABAS_PLANO)) vfCarregarMapaPreProvaVF(false); // (v374)
 });
 // app reaberto no meio de um treino da pré-prova: o filtro (com a lista
 // fixa) já voltou do localStorage; aqui voltam o chip e quem já foi respondido
@@ -34406,6 +34443,17 @@ async function vfVoltarPreProvaVF(){
   vfPreProvaAjustarAbaDaOrigemVF(); // (v375) treino do Mapa volta pra aba Mapa, no lado em que estava
   vfPreProvaUltimaCargaVF = Date.now(); // segura a recarga imediata da entrada na tela
   vfPreProvaMapaUltimaCargaVF = Date.now(); // (v374) idem pro mapa
+  if(!VF_PREPROVA_ABAS_PLANO){ // (v378) volta no Mapa, mesmo lado e mesma rolagem; recarrega só o progresso
+    vfPreProvaAbaVF = 'mapa';
+    vfPPUltimoProgVF = Date.now(); // a entrada na tela não recarrega: espera as gravações e recarrega abaixo
+    trocarAba('pre-prova');
+    const ct = document.getElementById('content');
+    if(ct && vfPPScrollVF != null){ ct.scrollTop = vfPPScrollVF; requestAnimationFrame(() => { ct.scrollTop = vfPPScrollVF; }); }
+    const ate0 = Date.now() + 4000;
+    while(escritasPendentesVF.size && Date.now() < ate0) await new Promise(r => setTimeout(r, 120));
+    vfPPCarregarProgressoVF();
+    return;
+  }
   trocarAba('pre-prova');
   const ate = Date.now() + 4000;
   while(escritasPendentesVF.size && Date.now() < ate) await new Promise(r => setTimeout(r, 120));
@@ -34432,34 +34480,125 @@ let vfPreProvaMarcasVF = new Map(); // (v377) marcas "fui mal": 'bib|capitulo|fi
 let vfPreProvaMarcasErroVF = '';
 let vfPreProvaMapaSoFaltaVF = (function(){ try{ return localStorage.getItem('pq_pre_prova_mapa_so_falta') === '1'; }catch(e){ return false; } })(); // (v377) "Só o que falta"
 
+// ============================================================
+// (v378) PRÉ-PROVA · MAPA RÁPIDO + CONTADOR DO DIA
+// Dados em duas funções leves: pre_prova_mapa_estrutura_vf (os chips: ~0,2 s,
+// guardada no aparelho e refeita só quando precisa) e
+// pre_prova_mapa_progresso_vf (o que foi feito + o contador de hoje: ~0,3 s,
+// a cada abertura). A antiga pre_prova_mapa_vf (4 s+) não é mais chamada.
+// Publicação agrupa por pub_chave (a mesma publicação pode estar em duas
+// bibliografias); a chave do chip continua bib|capitulo|filtro
+// ============================================================
+let vfPPEstruturaVF = null;       // {gerado_em, celulas, salvoEm}
+let vfPPProgressoVF = null;       // {desde, porChave: Map, hoje, dia}
+let vfPPCarregandoEstrVF = false, vfPPCarregandoProgVF = false;
+let vfPPErroEstrVF = '', vfPPErroProgVF = '';
+let vfPPUltimoProgVF = 0;
+let vfPPScrollVF = null;          // rolagem da tela ao abrir um treino pelo mapa (volta no mesmo lugar)
+const VF_PP_ESTR_VALIDADE_MS = 10 * 60 * 1000;
+function vfPPChaveLSVF(tipo){ return 'pq_pp_mapa_' + tipo + '_' + ((usuarioAtual && usuarioAtual.id) || 'x'); }
+function vfPPDiaHojeVF(){ return vfChaveDiaLocalVF(new Date()); }
+function vfPPHojeVazioVF(){ return {respostas: 0, cards: 0, acertos: 0, tempo_ms: 0, primeira: null, ultima: null, meta_dia: 800}; }
+// upload/edição de flash (vfQuestoesVfEscritaVF) e exclusão: a estrutura (totais por capítulo) muda
+function vfPPEstruturaVelhaVF(){ try{ localStorage.setItem('pq_pp_mapa_estr_velha', '1'); }catch(e){} }
+function vfPPLerCacheVF(){
+  try{
+    if(!vfPPEstruturaVF){
+      const e = JSON.parse(localStorage.getItem(vfPPChaveLSVF('estr')) || 'null');
+      if(e && Array.isArray(e.celulas)) vfPPEstruturaVF = e;
+    }
+    if(!vfPPProgressoVF){
+      const p = JSON.parse(localStorage.getItem(vfPPChaveLSVF('prog')) || 'null');
+      if(p && Array.isArray(p.celulas)) vfPPProgressoVF = {desde: p.desde, porChave: new Map(p.celulas.map(c => [vfChaveMarcaMapaPreProvaVF(c.bib, c.capitulo, c.filtro), c])), hoje: p.hoje || vfPPHojeVazioVF(), dia: p.dia};
+    }
+    if(!vfPPProgressoVF || vfPPProgressoVF.dia !== vfPPDiaHojeVF()){
+      // outro dia: o contador recomeça (o mapa continua o mesmo até o progresso chegar)
+      if(vfPPProgressoVF){ vfPPProgressoVF.hoje = {...vfPPHojeVazioVF(), meta_dia: (vfPPProgressoVF.hoje && vfPPProgressoVF.hoje.meta_dia) || 800}; vfPPProgressoVF.dia = vfPPDiaHojeVF(); }
+    }
+    if(!vfPreProvaMarcasVF.size){
+      const m = JSON.parse(localStorage.getItem(vfPPChaveLSVF('marcas')) || 'null');
+      if(Array.isArray(m)) vfPreProvaMarcasVF = new Map(m);
+    }
+  }catch(e){}
+}
+function vfPPSalvarProgressoVF(){
+  const p = vfPPProgressoVF;
+  if(!p) return;
+  try{ localStorage.setItem(vfPPChaveLSVF('prog'), JSON.stringify({desde: p.desde, celulas: [...p.porChave.values()], hoje: p.hoje, dia: p.dia})); }catch(e){}
+}
+function vfPPSalvarMarcasVF(){ try{ localStorage.setItem(vfPPChaveLSVF('marcas'), JSON.stringify([...vfPreProvaMarcasVF])); }catch(e){} }
+
+// carga do mapa: desenha na hora com o que está guardado; o progresso vem
+// sempre (em segundo plano); a estrutura só quando falta, está velha (10 min),
+// o botão de atualizar foi tocado ou houve upload/exclusão
 async function vfCarregarMapaPreProvaVF(forcar){
   if(!usuarioAtual || !temAcessoFlashVF()) return;
-  if(vfPreProvaMapaCarregandoVF) return;
-  if(!forcar && vfPreProvaMapaDadosVF && Date.now() - vfPreProvaMapaUltimaCargaVF < 15000){ vfRenderizarPreProvaVF(); return; }
-  vfPreProvaMapaCarregandoVF = true; vfPreProvaMapaErroVF = '';
+  vfPPLerCacheVF();
+  vfRenderizarPreProvaVF();
+  let velha = false;
+  try{ velha = localStorage.getItem('pq_pp_mapa_estr_velha') === '1'; }catch(e){}
+  const e = vfPPEstruturaVF;
+  if(forcar || velha || !e || !e.salvoEm || Date.now() - e.salvoEm > VF_PP_ESTR_VALIDADE_MS) vfPPCarregarEstruturaVF();
+  if(forcar || Date.now() - vfPPUltimoProgVF > 3000) vfPPCarregarProgressoVF();
+}
+async function vfPPCarregarEstruturaVF(){
+  if(vfPPCarregandoEstrVF) return;
+  vfPPCarregandoEstrVF = true; vfPPErroEstrVF = '';
   vfRenderizarPreProvaVF();
   try{
-    // (v377) as marcas "fui mal" vêm numa consulta separada e juntam na tela pelo trio bib|capitulo|filtro
+    const {data, error} = await sb.rpc('pre_prova_mapa_estrutura_vf');
+    if(error) throw error;
+    if(!data || !Array.isArray(data.celulas)) throw new Error('o banco não devolveu o mapa');
+    vfPPEstruturaVF = {gerado_em: data.gerado_em, celulas: data.celulas, salvoEm: Date.now()};
+    try{ localStorage.setItem(vfPPChaveLSVF('estr'), JSON.stringify(vfPPEstruturaVF)); localStorage.removeItem('pq_pp_mapa_estr_velha'); }catch(err){}
+  }catch(err){
+    console.error('Pré-prova (estrutura do mapa):', err);
+    vfPPErroEstrVF = (err && err.message) || 'erro de rede';
+  }finally{
+    vfPPCarregandoEstrVF = false;
+    vfRenderizarPreProvaVF();
+  }
+}
+function vfPPHojeISOVF(){ const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).toISOString(); }
+async function vfPPCarregarProgressoVF(){
+  if(vfPPCarregandoProgVF) return;
+  vfPPCarregandoProgVF = true; vfPPErroProgVF = '';
+  vfPPUltimoProgVF = Date.now();
+  vfRenderizarPreProvaVF();
+  try{
     const [{data, error}, rm] = await Promise.all([
-      sb.rpc('pre_prova_mapa_vf'),
-      Promise.resolve(sb.rpc('pre_prova_mapa_marcas_vf')).catch(e => ({data: null, error: e}))
+      sb.rpc('pre_prova_mapa_progresso_vf', {p_hoje: vfPPHojeISOVF()}),
+      Promise.resolve(sb.rpc('pre_prova_mapa_marcas_vf')).catch(err => ({data: null, error: err}))
     ]);
     if(error) throw error;
-    if(rm && rm.error){ vfPreProvaMarcasErroVF = (rm.error && rm.error.message) || 'erro de rede'; }
+    if(!data) throw new Error('o banco não devolveu o progresso');
+    vfPPProgressoVF = {desde: data.desde, porChave: new Map((data.celulas || []).map(c => [vfChaveMarcaMapaPreProvaVF(c.bib, c.capitulo, c.filtro), c])),
+                       hoje: data.hoje || vfPPHojeVazioVF(), dia: vfPPDiaHojeVF()};
+    vfPPSalvarProgressoVF();
+    if(rm && rm.error) vfPreProvaMarcasErroVF = (rm.error && rm.error.message) || 'erro de rede';
     else{
       vfPreProvaMarcasErroVF = '';
       vfPreProvaMarcasVF = new Map((Array.isArray(rm && rm.data) ? rm.data : []).filter(x => !x.tipo || x.tipo === 'fui_mal').map(x => [vfChaveMarcaMapaPreProvaVF(x.bib, x.capitulo, x.filtro), x.marcado_em]));
+      vfPPSalvarMarcasVF();
     }
-    vfPreProvaMapaDadosVF = (data && Array.isArray(data.celulas)) ? data : null;
-    vfPreProvaMapaCarregouVF = true;
-    vfPreProvaMapaUltimaCargaVF = Date.now();
-  }catch(e){
-    console.error('Pré-prova (mapa):', e);
-    vfPreProvaMapaErroVF = (e && e.message) || 'erro de rede';
+  }catch(err){
+    console.error('Pré-prova (progresso do mapa):', err);
+    vfPPErroProgVF = (err && err.message) || 'erro de rede';
   }finally{
-    vfPreProvaMapaCarregandoVF = false;
+    vfPPCarregandoProgVF = false;
     vfRenderizarPreProvaVF();
   }
+}
+// cada resposta de flash, em qualquer treino: soma no contador do dia na hora
+function vfPPSomarRespostaHojeVF(acertou, tempoMs){
+  vfPPLerCacheVF();
+  if(!vfPPProgressoVF) vfPPProgressoVF = {desde: null, porChave: new Map(), hoje: vfPPHojeVazioVF(), dia: vfPPDiaHojeVF()};
+  const h = vfPPProgressoVF.hoje;
+  h.respostas = (h.respostas || 0) + 1;
+  if(acertou) h.acertos = (h.acertos || 0) + 1;
+  h.tempo_ms = (h.tempo_ms || 0) + Math.max(0, Number(tempoMs) || 0);
+  h.ultima = new Date().toISOString();
+  vfPPSalvarProgressoVF();
 }
 function vfTrocarEditalMapaPreProvaVF(ed){
   vfPreProvaMapaEditalVF = ed === 'antiga' ? 'antiga' : 'nova';
@@ -34471,7 +34610,18 @@ function vfNomeCapituloMapaPreProvaVF(c){
   if(c.filtro_nome) return c.filtro_nome;
   return vfEtiquetaCapituloVF(c.rotulo_capitulo || rotuloCapituloDoLivro(c.publicacao), c.capitulo) || String(c.capitulo || '');
 }
-// agrupa as células de um lado: módulos (na ordem que vêm; "Fora do edital" no fim) → publicações → capítulos
+function vfChaveMarcaMapaPreProvaVF(bib, capitulo, filtro){ return bib + '|' + capitulo + '|' + (filtro || ''); }
+// estrutura + progresso, juntos pela chave bib|capitulo|filtro
+function vfPPCelulasVF(){
+  const e = vfPPEstruturaVF;
+  if(!e) return [];
+  const pm = vfPPProgressoVF ? vfPPProgressoVF.porChave : new Map();
+  return e.celulas.map(c => {
+    const p = pm.get(vfChaveMarcaMapaPreProvaVF(c.bib, c.capitulo, c.filtro));
+    return {...c, feitas: p ? (p.feitas || 0) : 0, acertos: p ? (p.acertos || 0) : 0, tempo_ms: p ? (p.tempo_ms || 0) : 0, respostas: p ? (p.respostas || 0) : 0, ultima: p ? p.ultima : null};
+  });
+}
+// módulos (na ordem que vêm; "Fora do edital" no fim) → publicações POR pub_chave → capítulos
 function vfAgruparMapaPreProvaVF(celulas, lado){
   const mods = [], porMod = new Map();
   celulas.forEach(c => {
@@ -34479,8 +34629,8 @@ function vfAgruparMapaPreProvaVF(celulas, lado){
     const nomeMod = c.edital === 'fora' ? 'Fora do edital' : (c.modulo || 'Outros');
     if(!porMod.has(nomeMod)){ const m = {nome: nomeMod, fora: c.edital === 'fora', pubs: [], porPub: new Map()}; porMod.set(nomeMod, m); mods.push(m); }
     const m = porMod.get(nomeMod);
-    const kp = c.bib || c.publicacao;
-    if(!m.porPub.has(kp)){ const p = {bib: c.bib, nome: c.publicacao || '', caps: []}; m.porPub.set(kp, p); m.pubs.push(p); }
+    const kp = c.pub_chave || (c.edital + '|' + c.modulo + '|' + c.publicacao);
+    if(!m.porPub.has(kp)){ const p = {chave: kp, nome: c.publicacao || '', caps: []}; m.porPub.set(kp, p); m.pubs.push(p); }
     m.porPub.get(kp).caps.push(c);
   });
   mods.sort((a, b) => (a.fora ? 1 : 0) - (b.fora ? 1 : 0));
@@ -34489,43 +34639,58 @@ function vfAgruparMapaPreProvaVF(celulas, lado){
 function vfSomaMapaPreProvaVF(cels){
   return cels.reduce((a, c) => ({total: a.total + (c.total || 0), feitas: a.feitas + (c.feitas || 0), acertos: a.acertos + (c.acertos || 0)}), {total: 0, feitas: 0, acertos: 0});
 }
-function vfFeitasHtmlMapaPreProvaVF(feitas, total){
-  if(!total) return '<span class="pq-flash-feitas">sem flash</span>';
-  if(feitas >= total) return '<span class="pq-flash-feitas">zerado</span>';
-  return `<span class="pq-flash-faltam">${feitas.toLocaleString('pt-BR')}</span><span class="pq-flash-feitas"> de ${total.toLocaleString('pt-BR')}</span>`;
+function vfPPFmtTempoVF(ms){
+  const min = Math.round((Number(ms) || 0) / 60000);
+  return Math.floor(min / 60) + ':' + String(min % 60).padStart(2, '0');
+}
+// contador do dia (no lugar da barra de ritmo do plano)
+function vfHtmlContadorDiaPreProvaVF(){
+  const h = (vfPPProgressoVF && vfPPProgressoVF.hoje) || vfPPHojeVazioVF();
+  const meta = h.meta_dia || 800;
+  const resp = h.respostas || 0;
+  const pct = meta ? Math.min(100, Math.round(resp / meta * 100)) : 0;
+  const horas = (h.tempo_ms || 0) / 3600000;
+  const porHora = horas > 0 && resp > 0 ? Math.round(resp / horas) : null;
+  const acerto = resp ? Math.round((h.acertos || 0) / resp * 100) + '%' : '–';
+  return `<div class="pp-ritmo">
+    <div class="card-questao"><div class="bq-num-rot">Cards hoje</div><div class="bq-num-val">${resp.toLocaleString('pt-BR')} <small>de ${meta.toLocaleString('pt-BR')}</small></div><div class="bq-barra"><span class="bq-cor-0" style="width:${pct}%"></span></div></div>
+    <div class="card-questao"><div class="bq-num-rot">Cards por hora</div><div class="bq-num-val">${porHora != null ? porHora : '–'}</div></div>
+    <div class="card-questao"><div class="bq-num-rot">Tempo</div><div class="bq-num-val">${vfPPFmtTempoVF(h.tempo_ms)}</div></div>
+    <div class="card-questao"><div class="bq-num-rot">Acertos</div><div class="bq-num-val">${acerto}</div>${resp ? `<div class="pp-ritmo-meta">${(h.acertos || 0).toLocaleString('pt-BR')} de ${resp.toLocaleString('pt-BR')}</div>` : ''}</div>
+  </div>`;
+}
+// a tela só com contador + mapa (VF_PREPROVA_ABAS_PLANO = false)
+function vfHtmlTelaMapaSoPreProvaVF(){
+  const carregando = vfPPCarregandoEstrVF || vfPPCarregandoProgVF;
+  const desde = vfPPProgressoVF && vfPPProgressoVF.desde ? new Date(vfPPProgressoVF.desde).toLocaleDateString('pt-BR', {day: '2-digit', month: '2-digit'}) : '';
+  const topo = `<div class="bq-topo"><div><h2 class="bq-titulo">Pré-prova</h2><p class="bq-sub">${desde ? 'Mapa da matéria · conta desde ' + desde : 'Mapa da matéria'}</p></div><button class="pq-flash-atualizar${carregando ? ' girando' : ''}" onclick="vfAtualizarTelaPreProvaVF()" aria-label="Atualizar">${VF_PRE_PROVA_ATUALIZAR}</button></div>`;
+  return topo + vfHtmlContadorDiaPreProvaVF() + vfHtmlMapaPreProvaVF();
 }
 function vfHtmlMapaPreProvaVF(){
-  // (v377) miolo no layout de chips da aba Banco de questões: bloco por
-  // módulo (abre/fecha), uma linha por publicação com a fileira de chips,
-  // um chip por capítulo (ou parte). Toque abre o treino; toque longo abre
-  // o painel com "Treinar" e "Fui mal nessa revisão"
-  const md = vfPreProvaMapaDadosVF;
-  if(!md){
-    let msg;
-    if(vfPreProvaMapaCarregandoVF || (!vfPreProvaMapaCarregouVF && !vfPreProvaMapaErroVF)) msg = 'Carregando o mapa…';
-    else if(vfPreProvaMapaErroVF) msg = `Não consegui carregar o mapa agora (${escapeHtml(vfPreProvaMapaErroVF)}). Toca em atualizar.`;
-    else msg = 'Nenhum plano de pré-prova ativo.';
+  if(!vfPPEstruturaVF){
+    const msg = vfPPErroEstrVF && !vfPPCarregandoEstrVF ? `Não consegui carregar o mapa agora (${escapeHtml(vfPPErroEstrVF)}). Toca em atualizar.` : 'Carregando o mapa…';
     return `<div class="card-inicio"><div class="pq-flash-vazio" style="padding:4px 0">${msg}</div></div>`;
   }
-  const avisos = (vfPreProvaMapaErroVF ? `<div class="bq-aviso">Não consegui atualizar o mapa agora (${escapeHtml(vfPreProvaMapaErroVF)}). Mostrando o último carregado.</div>` : '')
+  const avisos = (vfPPErroEstrVF ? `<div class="bq-aviso">Não consegui atualizar o mapa agora (${escapeHtml(vfPPErroEstrVF)}). Mostrando o último guardado.</div>` : '')
+    + (vfPPErroProgVF ? `<div class="bq-aviso">Não consegui atualizar o que foi feito agora (${escapeHtml(vfPPErroProgVF)}). Mostrando o último guardado.</div>` : '')
     + (vfPreProvaMarcasErroVF ? `<div class="bq-aviso">Não consegui carregar as marcas de "fui mal" agora (${escapeHtml(vfPreProvaMarcasErroVF)}).</div>` : '');
-  const cels = md.celulas || [];
+  const cels = vfPPCelulasVF();
   const somaLado = lado => vfSomaMapaPreProvaVF(cels.filter(c => vfLadoMapaPreProvaVF(c) === lado));
   const sn = somaLado('nova'), sa = somaLado('antiga');
-  const rotEd = (nome, s) => `${nome} <span class="pp-ed-n">(${s.feitas.toLocaleString('pt-BR')} de ${s.total.toLocaleString('pt-BR')})</span>`;
+  const fmt = n => Number(n || 0).toLocaleString('pt-BR');
+  const rotEd = (nome, s) => `${nome} <span class="pp-ed-n">(${fmt(s.feitas)} de ${fmt(s.total)})</span>`;
   const seletor = `<div class="vf-prog-linha pp-edital">
     <button type="button" class="vf-prog-btn${vfPreProvaMapaEditalVF === 'nova' ? ' ativo' : ''}" onclick="vfTrocarEditalMapaPreProvaVF('nova')">${rotEd('Matéria nova', sn)}</button>
     <button type="button" class="vf-prog-btn${vfPreProvaMapaEditalVF === 'antiga' ? ' ativo' : ''}" onclick="vfTrocarEditalMapaPreProvaVF('antiga')">${rotEd('Matéria antiga', sa)}</button>
   </div>`;
-  const lado = vfPreProvaMapaEditalVF;
-  const mods = vfAgruparMapaPreProvaVF(cels, lado);
   const controles = `<div class="vf-prog-linha pp-mapa-ctrl">
     <button type="button" class="vf-prog-btn${vfPreProvaMapaSoFaltaVF ? ' ativo' : ''}" onclick="vfAlternarSoFaltaMapaPreProvaVF()">Só o que falta</button>
     <button type="button" class="vf-prog-btn" onclick="vfAbrirTodosMapaPreProvaVF(true)">Abrir todos</button>
     <button type="button" class="vf-prog-btn" onclick="vfAbrirTodosMapaPreProvaVF(false)">Fechar todos</button>
   </div>`;
+  const lado = vfPreProvaMapaEditalVF;
+  const mods = vfAgruparMapaPreProvaVF(cels, lado);
   vfPreProvaMapaPubsVF = [];
-  const fmt = n => Number(n || 0).toLocaleString('pt-BR');
   const blocos = mods.map(m => {
     const km = 'mm:' + lado + ':' + m.nome;
     const aberto = vfPreProvaAbertasVF.has(km);
@@ -34537,12 +34702,7 @@ function vfHtmlMapaPreProvaVF(){
     if(aberto){
       pubsHtml = m.pubs.map(p => {
         const sp = vfSomaMapaPreProvaVF(p.caps);
-        const chips = p.caps.map(c => {
-          const total = c.total || 0, feitas = c.feitas || 0;
-          const completo = total > 0 && feitas >= total;
-          if(vfPreProvaMapaSoFaltaVF && completo) return '';
-          return vfHtmlChipMapaPreProvaVF(p, c);
-        }).join('');
+        const chips = p.caps.map(c => (vfPreProvaMapaSoFaltaVF && c.total > 0 && c.feitas >= c.total) ? '' : vfHtmlChipMapaPreProvaVF(p, c)).join('');
         if(vfPreProvaMapaSoFaltaVF && !chips) return '';
         return `<div class="bq-pub">
           <div class="bq-pub-cab"><span class="bq-pub-nome" style="cursor:default">${escapeHtml(p.nome)}</span><span class="bq-pub-total">${sp.total ? `${fmt(sp.feitas)} de ${fmt(sp.total)}` : 'sem flash'}</span></div>
@@ -34563,56 +34723,39 @@ function vfHtmlMapaPreProvaVF(){
   const vazio = mods.length ? '' : '<div class="card-questao bq-estado">Nada desse lado do edital.</div>';
   const legenda = `<div class="bq-legenda pp-mapa-legenda">
     <span><span class="bq-chip vazio"></span>sem flash</span>
-    <span><span class="bq-chip pp-chip-nao"></span>não começado</span>
-    <span><span class="bq-chip pouco"></span>em andamento</span>
-    <span><span class="bq-chip cheio"></span>completo</span>
-    <span><span class="bq-chip pp-chip-nao pp-chip-plano"></span>ponto: está no plano</span>
-    <span><span class="bq-chip pouco pp-chip-baixo"><span class="bq-chip-n" style="font-size:var(--fs-a)">12</span></span>sublinhado: acerto abaixo de 70%</span>
-    <span><span class="bq-chip pp-chip-nao pp-chip-mal"></span>contorno: fui mal</span>
-    <span>Segure o dedo no chip para marcar "fui mal".</span>
+    <span><span class="bq-chip pp-faixa-0"></span>menos de 10% feito</span>
+    <span><span class="bq-chip pp-faixa-10"></span>10% a 30%</span>
+    <span><span class="bq-chip pp-faixa-30"></span>30% ou mais</span>
+    <span><span class="bq-chip pp-faixa-30 pp-chip-mal"></span>contorno: fui mal</span>
+    <span>No chip: capítulo e acerto. Toque para ver os números; segure para treinar.</span>
   </div>`;
   return avisos + seletor + controles + blocos + vazio + legenda;
 }
-// chave do trio bibliografia + capítulo + parte (junta a marca com a célula)
-function vfChaveMarcaMapaPreProvaVF(bib, capitulo, filtro){ return bib + '|' + capitulo + '|' + (filtro || ''); }
 function vfRotuloChipMapaPreProvaVF(c){
   if(c.filtro_nome) return c.filtro_nome;
   if(c.capitulo_unico || /^[ÚUúu]nico$/.test(String(c.capitulo || ''))) return 'doc';
   return String(c.capitulo || '');
 }
 function vfInfoChipMapaPreProvaVF(p, c){
-  const total = c.total || 0, feitas = c.feitas || 0;
   const unicoSemParte = !c.filtro_nome && (c.capitulo_unico || /^[ÚUúu]nico$/.test(String(c.capitulo || '')));
   const nomeCap = unicoSemParte ? '' : vfNomeCapituloMapaPreProvaVF(c);
-  const rotulo = nomeCap ? p.nome + ' · ' + nomeCap : p.nome;
-  const marca = vfPreProvaMarcasVF.get(vfChaveMarcaMapaPreProvaVF(c.bib, c.capitulo, c.filtro));
-  const partes = [rotulo];
-  if(!total) partes.push('sem flash');
-  else{
-    partes.push(`${feitas.toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')} feitas`);
-    if(feitas > 0) partes.push('acerto ' + vfFmtAcertoPreProvaVF(c.acertos || 0, feitas));
-  }
-  if(c.dia_plano != null) partes.push('no plano, dia ' + c.dia_plano);
-  if(marca) partes.push('marcado: fui mal');
-  return {rotulo, titulo: partes.join(' · '), marca};
+  return {rotulo: nomeCap ? p.nome + ' · ' + nomeCap : p.nome, nomeCap, marca: vfPreProvaMarcasVF.get(vfChaveMarcaMapaPreProvaVF(c.bib, c.capitulo, c.filtro))};
 }
 function vfHtmlChipMapaPreProvaVF(p, c){
   const total = c.total || 0, feitas = c.feitas || 0;
   const info = vfInfoChipMapaPreProvaVF(p, c);
   const i = vfPreProvaMapaPubsVF.push({bib: c.bib, capitulo: c.capitulo, filtro: c.filtro || null, rotulo: info.rotulo, pub: p, cel: c}) - 1;
-  let estado;
-  if(!total) estado = 'vazio';
-  else if(feitas >= total) estado = 'cheio';
-  else if(feitas > 0) estado = 'pouco';
-  else estado = 'pp-chip-nao';
-  const cls = ['bq-chip', 'pp-chip', estado];
-  if(feitas > 0 && (c.acertos || 0) / feitas < 0.7) cls.push('pp-chip-baixo');
-  if(c.dia_plano != null) cls.push('pp-chip-plano');
+  const cls = ['bq-chip', 'pp-chip'];
+  if(!total) cls.push('vazio');
+  else{
+    const pf = feitas / total;
+    cls.push(pf < 0.10 ? 'pp-faixa-0' : (pf < 0.30 ? 'pp-faixa-10' : 'pp-faixa-30'));
+  }
   if(info.marca) cls.push('pp-chip-mal');
-  const n = total ? `${feitas.toLocaleString('pt-BR')}/${total.toLocaleString('pt-BR')}` : '–';
-  // sem flash: não abre treino, mas o toque longo ainda mostra o painel (só informação)
-  return `<button type="button" class="${cls.join(' ')}" data-i="${i}" title="${escapeHtml(info.titulo)}"${total ? '' : ' aria-disabled="true"'}>
-    <span class="bq-chip-cap">${escapeHtml(vfRotuloChipMapaPreProvaVF(c))}</span><span class="bq-chip-n">${n}</span></button>`;
+  const acerto = feitas ? Math.round((c.acertos || 0) / feitas * 100) + '%' : '–';
+  const titulo = total ? `${info.rotulo} · ${feitas.toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')} feitas${feitas ? ' · acerto ' + acerto : ''}${info.marca ? ' · fui mal' : ''}` : info.rotulo + ' · sem flash';
+  return `<button type="button" class="${cls.join(' ')}" data-i="${i}" title="${escapeHtml(titulo)}"${total ? '' : ' aria-disabled="true" tabindex="-1"'}>
+    <span class="bq-chip-cap">${escapeHtml(vfRotuloChipMapaPreProvaVF(c))}</span><span class="bq-chip-n">${total ? acerto : ''}</span></button>`;
 }
 function vfAlternarSoFaltaMapaPreProvaVF(){
   vfPreProvaMapaSoFaltaVF = !vfPreProvaMapaSoFaltaVF;
@@ -34620,84 +34763,88 @@ function vfAlternarSoFaltaMapaPreProvaVF(){
   vfRenderizarPreProvaVF();
 }
 function vfAbrirTodosMapaPreProvaVF(abrir){
-  const md = vfPreProvaMapaDadosVF;
-  if(!md) return;
   const lado = vfPreProvaMapaEditalVF;
-  vfAgruparMapaPreProvaVF(md.celulas || [], lado).forEach(m => { const k = 'mm:' + lado + ':' + m.nome; if(abrir) vfPreProvaAbertasVF.add(k); else vfPreProvaAbertasVF.delete(k); });
+  vfAgruparMapaPreProvaVF(vfPPCelulasVF(), lado).forEach(m => { const k = 'mm:' + lado + ':' + m.nome; if(abrir) vfPreProvaAbertasVF.add(k); else vfPreProvaAbertasVF.delete(k); });
   vfSalvarPastasMapaPreProvaVF();
   vfRenderizarPreProvaVF();
 }
 
-// ---------- toque e toque longo nos chips (delegado na raiz da tela) ----------
+// ---------- toque curto = painel; segurar 500 ms = treino (delegado) ----------
 let vfPreProvaToqueLongoVF = {timer: null, x: 0, y: 0, disparou: false, chip: null};
 function vfChipMapaDoEventoVF(e){
   const ch = e.target && e.target.closest ? e.target.closest('#pp-raiz .pp-chip') : null;
   return ch && ch.dataset.i != null ? ch : null;
 }
+function vfChipMapaComFlashVF(ch){ const x = vfPreProvaMapaPubsVF[Number(ch.dataset.i)]; return !!(x && x.cel && x.cel.total > 0); }
 function vfCancelarToqueLongoMapaVF(){ clearTimeout(vfPreProvaToqueLongoVF.timer); vfPreProvaToqueLongoVF.timer = null; }
 document.addEventListener('pointerdown', e => {
   const ch = vfChipMapaDoEventoVF(e);
-  if(!ch) return;
+  if(!ch || !vfChipMapaComFlashVF(ch)) return; // sem flash não reage
+  if(e.pointerType === 'mouse' && e.button !== 0) return;
   vfCancelarToqueLongoMapaVF();
   vfPreProvaToqueLongoVF = {timer: null, x: e.clientX, y: e.clientY, disparou: false, chip: ch};
   vfPreProvaToqueLongoVF.timer = setTimeout(() => {
+    vfPreProvaToqueLongoVF.timer = null;
     vfPreProvaToqueLongoVF.disparou = true;
     try{ if(navigator.vibrate) navigator.vibrate(12); }catch(err){}
-    vfAbrirPainelChipMapaVF(Number(ch.dataset.i), ch);
+    bqFecharPainel();
+    vfComecarCapituloMapaIdxPreProvaVF(Number(ch.dataset.i));
   }, 500);
 }, true);
 document.addEventListener('pointermove', e => {
   if(!vfPreProvaToqueLongoVF.timer) return;
-  if(Math.abs(e.clientX - vfPreProvaToqueLongoVF.x) > 10 || Math.abs(e.clientY - vfPreProvaToqueLongoVF.y) > 10) vfCancelarToqueLongoMapaVF();
+  if(Math.abs(e.clientX - vfPreProvaToqueLongoVF.x) > 10 || Math.abs(e.clientY - vfPreProvaToqueLongoVF.y) > 10){ vfCancelarToqueLongoMapaVF(); vfPreProvaToqueLongoVF.rolou = true; }
 }, true);
-['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, () => vfCancelarToqueLongoMapaVF(), true));
+['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, e => { if(t === 'pointercancel') vfPreProvaToqueLongoVF.rolou = true; vfCancelarToqueLongoMapaVF(); }, true));
 document.addEventListener('click', e => {
   const ch = vfChipMapaDoEventoVF(e);
   if(!ch) return;
   e.preventDefault();
-  if(vfPreProvaToqueLongoVF.disparou && vfPreProvaToqueLongoVF.chip === ch){ vfPreProvaToqueLongoVF.disparou = false; return; } // sobra do toque longo
-  const x = vfPreProvaMapaPubsVF[Number(ch.dataset.i)];
-  if(!x || !(x.cel.total > 0)) return; // sem flash: não abre nada
-  vfComecarCapituloMapaIdxPreProvaVF(Number(ch.dataset.i));
-}, true);
-document.addEventListener('contextmenu', e => { // botão direito no computador = toque longo
-  const ch = vfChipMapaDoEventoVF(e);
-  if(!ch) return;
-  e.preventDefault();
-  vfCancelarToqueLongoMapaVF();
-  if(vfPreProvaToqueLongoVF.disparou && vfPreProvaToqueLongoVF.chip === ch) return; // o toque longo já abriu
-  vfPreProvaToqueLongoVF = {timer: null, x: 0, y: 0, disparou: true, chip: ch}; // o clique que vier depois não abre o treino
+  const st = vfPreProvaToqueLongoVF;
+  if(st.chip === ch && (st.disparou || st.rolou)){ st.disparou = false; st.rolou = false; return; } // sobra do segurar, ou foi rolagem
+  if(!vfChipMapaComFlashVF(ch)) return; // sem flash não reage
   vfAbrirPainelChipMapaVF(Number(ch.dataset.i), ch);
 }, true);
+document.addEventListener('contextmenu', e => { if(vfChipMapaDoEventoVF(e)) e.preventDefault(); }, true); // nada de menu de contexto no chip
+document.addEventListener('selectstart', e => { if(vfChipMapaDoEventoVF(e)) e.preventDefault(); }, true);
 
-// ---------- painel do chip (mesmo painel da aba Banco de questões) ----------
+// ---------- painel do chip (mesmo painel/balão da aba Banco de questões) ----------
 function vfAbrirPainelChipMapaVF(i, ancora){
   const x = vfPreProvaMapaPubsVF[i];
   if(!x) return;
-  const c = x.cel, total = c.total || 0, feitas = c.feitas || 0;
+  const c = x.cel, total = c.total || 0, feitas = c.feitas || 0, acertos = c.acertos || 0;
   const info = vfInfoChipMapaPreProvaVF(x.pub, c);
-  const linhas = [];
-  linhas.push(`<div class="bq-p-tipo"><span>Feitas desde o início do plano</span><b>${total ? `${feitas.toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')}` : 'sem flash'}</b></div>`);
-  if(feitas > 0) linhas.push(`<div class="bq-p-tipo"><span>Acerto</span><b class="${(c.acertos || 0) / feitas < 0.7 ? 'pp-acerto-baixo' : ''}">${vfFmtAcertoPreProvaVF(c.acertos || 0, feitas)}</b></div>`);
-  linhas.push(`<div class="bq-p-tipo"><span>No plano</span><b>${c.dia_plano != null ? 'dia ' + c.dia_plano : '—'}</b></div>`);
+  const pct = n => Math.round(n * 100) + '%';
+  const linha = (rot, val, cls) => `<div class="bq-p-tipo"><span>${rot}</span><b${cls ? ` class="${cls}"` : ''}>${val}</b></div>`;
+  const fmt = n => Number(n || 0).toLocaleString('pt-BR');
+  const linhas = [
+    linha('Feitas', `${fmt(feitas)} de ${fmt(total)} (${pct(total ? feitas / total : 0)})`),
+    linha('Acerto', feitas ? `${fmt(acertos)} de ${fmt(feitas)} (${pct(acertos / feitas)})` : '–', feitas && acertos / feitas < 0.7 ? 'pp-acerto-baixo' : ''),
+    linha('Tempo total', feitas ? vfPPFmtTempoVF(c.tempo_ms) : '–'),
+    linha('Tempo médio por card', feitas && c.tempo_ms ? Math.round(c.tempo_ms / feitas / 1000) + ' s' : '–'),
+    linha('Respostas', fmt(c.respostas)),
+    linha('Última vez', c.ultima ? new Date(c.ultima).toLocaleString('pt-BR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '–')
+  ];
   const dataMarca = info.marca ? new Date(info.marca).toLocaleDateString('pt-BR', {day: '2-digit', month: '2-digit'}) : '';
-  const estadoMarca = info.marca ? `<div class="bq-p-buraco pp-p-mal">Marcado como "fui mal" em ${dataMarca}.</div>` : '';
-  const botaoTreinar = total ? `<button type="button" class="btn-primario" onclick="bqFecharPainel();vfComecarCapituloMapaIdxPreProvaVF(${i})">Treinar</button>` : '';
-  const botaoMarca = `<button type="button" class="btn-secundario" onclick="vfMarcarFuiMalMapaVF(${i}, ${info.marca ? 'false' : 'true'})">${info.marca ? 'Tirar marca' : 'Fui mal'}</button>`;
   const html = `<div class="bq-p-cab">
-      <div style="min-width:0"><div class="bq-p-titulo">${escapeHtml(info.rotulo)}</div></div>
+      <div style="min-width:0"><div class="bq-p-titulo">${escapeHtml(x.pub.nome)}</div>${info.nomeCap ? `<div class="bq-p-sub">${escapeHtml(info.nomeCap)}</div>` : ''}</div>
       <button type="button" class="bq-p-fechar" onclick="bqFecharPainel()" title="Fechar"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
     </div>
     <div style="margin-top:12px">${linhas.join('')}</div>
-    ${estadoMarca}
-    <div class="pp-p-botoes${botaoTreinar ? '' : ' um'}">${botaoTreinar}${botaoMarca}</div>`;
+    ${info.marca ? `<div class="bq-p-buraco pp-p-mal">Marcado como "fui mal" em ${dataMarca}.</div>` : ''}
+    <div class="pp-p-botoes">
+      <button type="button" class="btn-secundario" onclick="vfMarcarFuiMalMapaVF(${i}, ${info.marca ? 'false' : 'true'})">${info.marca ? 'Tirar marca' : 'Fui mal'}</button>
+      <button type="button" class="btn-primario" onclick="bqFecharPainel();vfComecarCapituloMapaIdxPreProvaVF(${i})">Treinar</button>
+    </div>`;
   bqMostrarPainel(html, ancora);
 }
+const vfPPMarcaVezVF = {};
 async function vfMarcarFuiMalMapaVF(i, marcar){
   const x = vfPreProvaMapaPubsVF[i];
   if(!x) return;
   const k = vfChaveMarcaMapaPreProvaVF(x.bib, x.capitulo, x.filtro);
   const antes = vfPreProvaMarcasVF.get(k);
+  const vez = (vfPPMarcaVezVF[k] = (vfPPMarcaVezVF[k] || 0) + 1); // só a última troca nesse chip vale (marcar e desmarcar rápido)
   if(marcar) vfPreProvaMarcasVF.set(k, new Date().toISOString()); else vfPreProvaMarcasVF.delete(k);
   bqFecharPainel();
   vfRenderizarPreProvaVF();
@@ -34705,8 +34852,11 @@ async function vfMarcarFuiMalMapaVF(i, marcar){
     const {data, error} = await sb.rpc('pre_prova_mapa_marcar_vf', {p_bib: x.bib, p_capitulo: x.capitulo, p_filtro: x.filtro || null, p_marcar: !!marcar});
     if(error) throw error;
     if(!data) throw new Error('nenhum plano de pré-prova ativo');
+    if(vez !== vfPPMarcaVezVF[k]) return; // já trocou de novo depois
     if(marcar && data.marcado_em) vfPreProvaMarcasVF.set(k, data.marcado_em);
+    vfPPSalvarMarcasVF();
   }catch(e){
+    if(vez !== vfPPMarcaVezVF[k]) return;
     if(antes) vfPreProvaMarcasVF.set(k, antes); else vfPreProvaMarcasVF.delete(k);
     vfRenderizarPreProvaVF();
     vfPreProvaAvisarVF('Não consegui ' + (marcar ? 'marcar' : 'tirar a marca') + ': ' + ((e && e.message) || e));
@@ -34716,6 +34866,7 @@ async function vfMarcarFuiMalMapaVF(i, marcar){
 function vfComecarCapituloMapaIdxPreProvaVF(i){
   const x = vfPreProvaMapaPubsVF[i];
   if(!x){ vfPreProvaAvisarVF('Não achei esse capítulo na lista. Toca em atualizar e tenta de novo.'); return; }
+  const ct = document.getElementById('content'); vfPPScrollVF = ct ? ct.scrollTop : null; // (v378) volta na mesma rolagem
   vfComecarCapituloMapaPreProvaVF(x.bib, x.capitulo, x.filtro, x.rotulo);
 }
 async function vfComecarCapituloMapaPreProvaVF(bib, capitulo, filtro, rotulo){
@@ -34736,13 +34887,18 @@ async function vfComecarCapituloMapaPreProvaVF(bib, capitulo, filtro, rotulo){
   }catch(e){ console.error('Pré-prova (mapa, abrir):', e); vfPreProvaAvisarVF('Não consegui abrir o treino: ' + ((e && e.message) || e)); }
 }
 // resposta num treino aberto pelo Mapa: atualiza a célula do capítulo na hora
+// (v378) no progresso novo (pre_prova_mapa_progresso_vf): feitas/acertos só na
+// primeira vez do card no plano; respostas e "última vez" a cada resposta
 function vfContarRespostaMapaPreProvaVF(o, novoNoPlano, acertou){
-  const md = vfPreProvaMapaDadosVF;
-  if(!md || !novoNoPlano) return null;
-  const c = (md.celulas || []).find(x => x.bib === o.bib && String(x.capitulo) === String(o.capitulo) && (x.filtro || null) === (o.filtro || null));
-  if(!c) return null;
-  c.feitas = Math.min(c.total || 0, (c.feitas || 0) + 1);
-  if(acertou) c.acertos = (c.acertos || 0) + 1;
+  vfPPLerCacheVF();
+  if(!vfPPProgressoVF) return null;
+  const k = vfChaveMarcaMapaPreProvaVF(o.bib, o.capitulo, o.filtro);
+  let c = vfPPProgressoVF.porChave.get(k);
+  if(!c){ c = {bib: o.bib, capitulo: o.capitulo, filtro: o.filtro || null, feitas: 0, acertos: 0, tempo_ms: 0, respostas: 0, ultima: null}; vfPPProgressoVF.porChave.set(k, c); }
+  c.respostas = (c.respostas || 0) + 1;
+  c.ultima = new Date().toISOString();
+  if(novoNoPlano){ c.feitas = (c.feitas || 0) + 1; if(acertou) c.acertos = (c.acertos || 0) + 1; }
+  vfPPSalvarProgressoVF();
   return c;
 }
 
