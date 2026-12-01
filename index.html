@@ -1666,15 +1666,21 @@ html[data-tema="escuro"] .pp-acerto-baixo{color:#EBA09A !important}
 html[data-tema="escuro"] .bq-chip.pp-chip-plano::after{background:#E07C6F}
 html[data-tema="escuro"] .bq-chip.cheio.pp-chip-plano::after{background:#fff}
 html[data-tema="escuro"] .bq-chip.pp-chip-mal{box-shadow:0 0 0 2px #E0B23C}
-/* (v378) mapa da pré-prova: cor do chip pelo quanto do capítulo já foi feito.
-   Os três tons ficam aqui para trocar fácil (fundo e texto de cada um) */
-:root{--pp-mapa-0:#B23A34;--pp-mapa-0-txt:#FFFFFF;--pp-mapa-10:#DB7A72;--pp-mapa-10-txt:#FFFFFF;--pp-mapa-30:#F6DCD9;--pp-mapa-30-txt:#8A2A25}
-html[data-tema="escuro"]{--pp-mapa-0:#9C2F2A;--pp-mapa-0-txt:#FFFFFF;--pp-mapa-10:#6A2723;--pp-mapa-10-txt:#F6CFCA;--pp-mapa-30:#33201E;--pp-mapa-30-txt:#E8958B}
-.bq-chip.pp-faixa-0{background:var(--pp-mapa-0) !important;border-color:var(--pp-mapa-0) !important;color:var(--pp-mapa-0-txt) !important}
-.bq-chip.pp-faixa-10{background:var(--pp-mapa-10) !important;border-color:var(--pp-mapa-10) !important;color:var(--pp-mapa-10-txt) !important}
-.bq-chip.pp-faixa-30{background:var(--pp-mapa-30) !important;border-color:var(--pp-mapa-30) !important;color:var(--pp-mapa-30-txt) !important}
+/* (v381) mapa da pré-prova: cor do chip em GRADIENTE pelo quanto do capítulo
+   já foi feito (opção B do Carlos). 0% = branco; de 1% a 100% a cor vai de
+   --pp-mapa-ini até --pp-mapa-fim (o JS põe a fração em --pp-p). Troque as
+   cores aqui. O texto fica claro a partir de onde o fundo escurece */
+:root{--pp-mapa-zero:#FFFFFF;--pp-mapa-zero-borda:#C9C5BD;--pp-mapa-zero-txt:#555555;--pp-mapa-ini:#FBEAE8;--pp-mapa-fim:#B23A34;--pp-mapa-txt:#8A2A25;--pp-mapa-txt-forte:#FFFFFF}
+html[data-tema="escuro"]{--pp-mapa-zero:#0F0F0E;--pp-mapa-zero-borda:#55534D;--pp-mapa-zero-txt:#B4B0A8;--pp-mapa-ini:#3A2522;--pp-mapa-fim:#C24A43;--pp-mapa-txt:#F2C9C4;--pp-mapa-txt-forte:#FFFFFF}
+.bq-chip.pp-zero{background:var(--pp-mapa-zero) !important;border:1px solid var(--pp-mapa-zero-borda) !important;color:var(--pp-mapa-zero-txt) !important}
+.bq-chip.pp-grad{--pp-p:0;background:var(--pp-mapa-ini) !important;background:color-mix(in srgb, var(--pp-mapa-fim) calc(var(--pp-p) * 100%), var(--pp-mapa-ini)) !important;border-color:transparent !important;color:var(--pp-mapa-txt) !important}
+.bq-chip.pp-grad.pp-p-alto{color:var(--pp-mapa-txt-forte) !important}
+html[data-tema="escuro"] .bq-chip.pp-grad.pp-p-medio{color:var(--pp-mapa-txt-forte) !important}
+.pp-legenda-grad{display:inline-block;width:72px;height:14px;border-radius:4px;background:linear-gradient(90deg,var(--pp-mapa-ini),var(--pp-mapa-fim))}
 .bq-chip.pp-chip.vazio{opacity:.55;cursor:default}
-.bq-chip.pp-chip .bq-chip-n:empty{display:none}
+/* (v380) todo chip já nasce com a largura de "XX%" (não muda quando o acerto aparece) */
+.bq-chip.pp-chip .bq-chip-n{display:block;min-width:2.3em;text-align:center}
+.bq-chip.pp-chip .bq-chip-n:empty{height:0;overflow:hidden}
 .bq-chip.pp-chip{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 </style>
 <script>
@@ -3609,7 +3615,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-01-379';
+const VERSAO_APP = '2026-12-01-381';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -34723,10 +34729,9 @@ function vfHtmlMapaPreProvaVF(){
   const vazio = mods.length ? '' : '<div class="card-questao bq-estado">Nada desse lado do edital.</div>';
   const legenda = `<div class="bq-legenda pp-mapa-legenda">
     <span><span class="bq-chip vazio"></span>sem flash</span>
-    <span><span class="bq-chip pp-faixa-0"></span>menos de 10% feito</span>
-    <span><span class="bq-chip pp-faixa-10"></span>10% a 30%</span>
-    <span><span class="bq-chip pp-faixa-30"></span>30% ou mais</span>
-    <span><span class="bq-chip pp-faixa-30 pp-chip-mal"></span>contorno: fui mal</span>
+    <span><span class="bq-chip pp-zero"></span>nada feito</span>
+    <span><span class="pp-legenda-grad"></span>quanto mais feito, mais vermelho</span>
+    <span><span class="bq-chip pp-zero pp-chip-mal"></span>contorno: fui mal</span>
     <span>No chip: capítulo e acerto. Toque para ver os números; segure para treinar.</span>
   </div>`;
   return avisos + seletor + controles + blocos + vazio + legenda;
@@ -34748,13 +34753,16 @@ function vfHtmlChipMapaPreProvaVF(p, c){
   const cls = ['bq-chip', 'pp-chip'];
   if(!total) cls.push('vazio');
   else{
-    const pf = feitas / total;
-    cls.push(pf < 0.10 ? 'pp-faixa-0' : (pf < 0.30 ? 'pp-faixa-10' : 'pp-faixa-30'));
+    // (v381) gradiente pelo quanto foi feito: 0% branco; 1%..100% do tom claro ao vermelho
+    const pf = Math.min(1, feitas / total);
+    if(feitas <= 0) cls.push('pp-zero');
+    else{ cls.push('pp-grad'); if(pf >= 0.68) cls.push('pp-p-alto'); else if(pf >= 0.45) cls.push('pp-p-medio'); }
+    var estiloCor = feitas > 0 ? ` style="--pp-p:${pf.toFixed(3)}"` : '';
   }
   if(info.marca) cls.push('pp-chip-mal');
   const acerto = feitas ? Math.round((c.acertos || 0) / feitas * 100) + '%' : '–';
   const titulo = total ? `${info.rotulo} · ${feitas.toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')} feitas${feitas ? ' · acerto ' + acerto : ''}${info.marca ? ' · fui mal' : ''}` : info.rotulo + ' · sem flash';
-  return `<button type="button" class="${cls.join(' ')}" data-i="${i}" title="${escapeHtml(titulo)}"${total ? '' : ' aria-disabled="true" tabindex="-1"'}>
+  return `<button type="button" class="${cls.join(' ')}" data-i="${i}"${typeof estiloCor === 'string' ? estiloCor : ''} title="${escapeHtml(titulo)}"${total ? '' : ' aria-disabled="true" tabindex="-1"'}>
     <span class="bq-chip-cap">${escapeHtml(vfRotuloChipMapaPreProvaVF(c))}</span><span class="bq-chip-n">${total ? acerto : ''}</span></button>`;
 }
 function vfAlternarSoFaltaMapaPreProvaVF(){
