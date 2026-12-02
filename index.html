@@ -3622,7 +3622,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-02-385';
+const VERSAO_APP = '2026-12-02-387';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -19071,13 +19071,17 @@ function vfMostrarAlcaRedimensionarSvgVF(bloco){
       bloco.style.marginLeft = op.valor === 'centro' ? 'auto' : op.valor === 'direita' ? 'auto' : '';
       bloco.style.marginRight = op.valor === 'centro' ? 'auto' : '0';
       // reflete o estado ativo nos 3 botões sem precisar reconstruir tudo
-      barra.querySelectorAll('button').forEach((b, i) => {
+      // (v386) só os 3 de alinhamento: o "x" de tirar o anexo também mora
+      // nessa barra e, sem esse filtro, opcoes[3] não existe - o erro
+      // parava tudo antes de salvar (alinhava na tela e voltava depois)
+      barra.querySelectorAll('.vf-svg-alinhamento-btn').forEach((b, i) => {
         const ativoAgora = opcoes[i].valor === op.valor;
         b.style.background = ativoAgora ? '#B23A34' : 'transparent';
         b.style.color = ativoAgora ? '#fff' : '#666';
       });
       vfSalvarAlinhamentoSvgVF(bloco.id, op.valor);
     };
+    btn.className = 'vf-svg-alinhamento-btn';
     barra.appendChild(btn);
   });
   vfAdicionarBotaoRemoverAnexoVF(barra, bloco);
@@ -34511,7 +34515,7 @@ let vfPPScrollVF = null;          // rolagem da tela ao abrir um treino pelo map
 const VF_PP_ESTR_VALIDADE_MS = 10 * 60 * 1000;
 function vfPPChaveLSVF(tipo){ return 'pq_pp_mapa_' + (tipo === 'estr' ? 'estr3' : tipo) + '_' + ((usuarioAtual && usuarioAtual.id) || 'x'); } // (v382) estr2: estrutura com as partes dos capítulos numerados
 function vfPPDiaHojeVF(){ return vfChaveDiaLocalVF(new Date()); }
-function vfPPHojeVazioVF(){ return {respostas: 0, cards: 0, acertos: 0, tempo_ms: 0, primeira: null, ultima: null, meta_dia: 800}; }
+function vfPPHojeVazioVF(){ return {respostas: 0, cards: 0, acertos: 0, tempo_ms: 0, tempo_real_ms: 0, ultima_real: null, primeira: null, ultima: null, meta_dia: 800}; }
 // upload/edição de flash (vfQuestoesVfEscritaVF) e exclusão: a estrutura (totais por capítulo) muda
 function vfPPEstruturaVelhaVF(){ try{ localStorage.setItem('pq_pp_mapa_estr_velha', '1'); }catch(e){} }
 function vfPPLerCacheVF(){
@@ -34581,14 +34585,20 @@ async function vfPPCarregarProgressoVF(){
   vfPPUltimoProgVF = Date.now();
   vfRenderizarPreProvaVF();
   try{
-    const [{data, error}, rm] = await Promise.all([
+    const [{data, error}, rm, realHoje] = await Promise.all([
       sb.rpc('pre_prova_mapa_progresso_vf', {p_hoje: vfPPHojeISOVF()}),
-      Promise.resolve(sb.rpc('pre_prova_mapa_marcas_vf')).catch(err => ({data: null, error: err}))
+      Promise.resolve(sb.rpc('pre_prova_mapa_marcas_vf')).catch(err => ({data: null, error: err})),
+      vfPPTempoRealHojeVF().catch(() => null)
     ]);
     if(error) throw error;
     if(!data) throw new Error('o banco não devolveu o progresso');
     vfPPProgressoVF = {desde: data.desde, porChave: new Map((data.celulas || []).map(c => [vfChaveMarcaMapaPreProvaVF(c.bib, c.capitulo, c.filtro), c])),
                        hoje: data.hoje || vfPPHojeVazioVF(), dia: vfPPDiaHojeVF()};
+    // (v386) tempo de verdade do dia: o banco ainda não manda, então vem da conta feita aqui
+    if(realHoje && vfPPProgressoVF.hoje.tempo_real_ms == null){
+      vfPPProgressoVF.hoje.tempo_real_ms = realHoje.ms;
+      vfPPProgressoVF.hoje.ultima_real = realHoje.ultima;
+    }
     vfPPSalvarProgressoVF();
     if(rm && rm.error) vfPreProvaMarcasErroVF = (rm.error && rm.error.message) || 'erro de rede';
     else{
@@ -34604,6 +34614,26 @@ async function vfPPCarregarProgressoVF(){
     vfRenderizarPreProvaVF();
   }
 }
+// (v386) o "tempo" de cada resposta (tempo_ms) só conta enquanto o card está
+// aberto - ler a explicação, abrir o complementar etc. ficava de fora, e o
+// dia saía com menos da metade do tempo real. Aqui vale a mesma regra do
+// painel do capítulo: o intervalo entre uma resposta e a anterior; se passou
+// de 5 min, foi pausa, e conta só o tempo do próprio card
+const VF_PP_PAUSA_MS = 5 * 60 * 1000;
+function vfPPPassoRealVF(anteriorIso, agoraMs, tempoMs){
+  const ant = anteriorIso ? Date.parse(anteriorIso) : NaN;
+  const gap = Number.isFinite(ant) ? agoraMs - ant : NaN;
+  return (Number.isFinite(gap) && gap >= 0 && gap <= VF_PP_PAUSA_MS) ? gap : Math.max(0, Number(tempoMs) || 0);
+}
+async function vfPPTempoRealHojeVF(){
+  if(!usuarioAtual || !usuarioAtual.id) return null;
+  const {data, error} = await buscarTudoPaginadoVF(() => sb.from('log_respostas_vf').select('respondida_em, tempo_ms')
+    .eq('usuario_id', usuarioAtual.id).gte('respondida_em', vfPPHojeISOVF()).order('respondida_em', {ascending: true}));
+  if(error || !Array.isArray(data)) return null;
+  let ms = 0, ultima = null;
+  data.forEach(l => { ms += vfPPPassoRealVF(ultima, Date.parse(l.respondida_em), l.tempo_ms); ultima = l.respondida_em; });
+  return {ms, ultima};
+}
 // cada resposta de flash, em qualquer treino: soma no contador do dia na hora
 function vfPPSomarRespostaHojeVF(acertou, tempoMs){
   vfPPLerCacheVF();
@@ -34612,7 +34642,12 @@ function vfPPSomarRespostaHojeVF(acertou, tempoMs){
   h.respostas = (h.respostas || 0) + 1;
   if(acertou) h.acertos = (h.acertos || 0) + 1;
   h.tempo_ms = (h.tempo_ms || 0) + Math.max(0, Number(tempoMs) || 0);
-  h.ultima = new Date().toISOString();
+  const agora = new Date();
+  if(h.tempo_real_ms != null){
+    h.tempo_real_ms += vfPPPassoRealVF(h.ultima_real, agora.getTime(), tempoMs);
+    h.ultima_real = agora.toISOString();
+  }
+  h.ultima = agora.toISOString();
   vfPPSalvarProgressoVF();
 }
 function vfTrocarEditalMapaPreProvaVF(ed){
@@ -34676,13 +34711,14 @@ function vfHtmlContadorDiaPreProvaVF(){
   const meta = h.meta_dia || 800;
   const resp = h.respostas || 0;
   const pct = meta ? Math.min(100, Math.round(resp / meta * 100)) : 0;
-  const horas = (h.tempo_ms || 0) / 3600000;
+  const tempoDia = h.tempo_real_ms != null ? h.tempo_real_ms : (h.tempo_ms || 0); // (v386) tempo de verdade, com leitura da explicação
+  const horas = tempoDia / 3600000;
   const porHora = horas > 0 && resp > 0 ? Math.round(resp / horas) : null;
   const acerto = resp ? Math.round((h.acertos || 0) / resp * 100) + '%' : '–';
   return `<div class="pp-ritmo">
     <div class="card-questao"><div class="bq-num-rot">Cards hoje</div><div class="bq-num-val">${resp.toLocaleString('pt-BR')} <small>de ${meta.toLocaleString('pt-BR')}</small></div><div class="bq-barra"><span class="bq-cor-0" style="width:${pct}%"></span></div></div>
     <div class="card-questao"><div class="bq-num-rot">Cards por hora</div><div class="bq-num-val">${porHora != null ? porHora : '–'}</div></div>
-    <div class="card-questao"><div class="bq-num-rot">Tempo</div><div class="bq-num-val">${vfPPFmtTempoVF(h.tempo_ms)}</div></div>
+    <div class="card-questao"><div class="bq-num-rot">Tempo</div><div class="bq-num-val">${vfPPFmtTempoVF(tempoDia)}</div></div>
     <div class="card-questao"><div class="bq-num-rot">Acertos</div><div class="bq-num-val">${acerto}</div>${resp ? `<div class="pp-ritmo-meta">${(h.acertos || 0).toLocaleString('pt-BR')} de ${resp.toLocaleString('pt-BR')}</div>` : ''}</div>
   </div>`;
 }
