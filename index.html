@@ -3615,7 +3615,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-02-383';
+const VERSAO_APP = '2026-12-02-384';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -34903,7 +34903,8 @@ async function vfComecarCapituloMapaPreProvaVF(bib, capitulo, filtro, rotulo){
     const pendentes = Array.isArray(data.pendentes) ? data.pendentes : [];
     await vfAbrirTreinoPreProvaVF({
       rotulo, ids: fila,
-      cota: pendentes.length || fila.length,
+      // (v384) o contador mostra "faltam X de <total do capítulo>" (antes o "de" era só o que faltava ao abrir)
+      cota: Number(data.total) || fila.length,
       faltam: pendentes.length,
       cards: pendentes.length ? pendentes : fila,
       pendentes,
