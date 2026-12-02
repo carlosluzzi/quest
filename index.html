@@ -1682,6 +1682,13 @@ html[data-tema="escuro"] .bq-chip.pp-grad.pp-p-medio{color:var(--pp-mapa-txt-for
 .bq-chip.pp-chip .bq-chip-n{display:block;min-width:2.3em;text-align:center}
 .bq-chip.pp-chip .bq-chip-n:empty{height:0;overflow:hidden}
 .bq-chip.pp-chip{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+/* (v385) legenda com os mesmos ícones */
+.pp-leg-ico{display:inline-flex;align-items:center;gap:4px}.pp-leg-ico .pp-ico{width:13px;height:13px}
+/* (v385) chip: famílias cobertas (olho, em destaque) em cima do acerto (visto, menor) */
+.bq-chip.pp-chip .pp-chip-fam{display:inline-flex;align-items:center;justify-content:center;gap:2px;min-width:3.2em}
+.bq-chip.pp-chip .pp-chip-ac{display:inline-flex;align-items:center;justify-content:center;gap:2px;font-size:var(--fs-a);font-weight:600;line-height:1.15;opacity:.9;font-variant-numeric:tabular-nums}
+.bq-chip.pp-chip .pp-ico{width:.85em;height:.85em;flex-shrink:0;opacity:.8}
+.bq-chip.pp-chip .pp-chip-ac .pp-ico{width:.9em;height:.9em}
 </style>
 <script>
 /* ============================================================
@@ -3615,7 +3622,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-02-384';
+const VERSAO_APP = '2026-12-02-385';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -34502,7 +34509,7 @@ let vfPPErroEstrVF = '', vfPPErroProgVF = '';
 let vfPPUltimoProgVF = 0;
 let vfPPScrollVF = null;          // rolagem da tela ao abrir um treino pelo mapa (volta no mesmo lugar)
 const VF_PP_ESTR_VALIDADE_MS = 10 * 60 * 1000;
-function vfPPChaveLSVF(tipo){ return 'pq_pp_mapa_' + (tipo === 'estr' ? 'estr2' : tipo) + '_' + ((usuarioAtual && usuarioAtual.id) || 'x'); } // (v382) estr2: estrutura com as partes dos capítulos numerados
+function vfPPChaveLSVF(tipo){ return 'pq_pp_mapa_' + (tipo === 'estr' ? 'estr3' : tipo) + '_' + ((usuarioAtual && usuarioAtual.id) || 'x'); } // (v382) estr2: estrutura com as partes dos capítulos numerados
 function vfPPDiaHojeVF(){ return vfChaveDiaLocalVF(new Date()); }
 function vfPPHojeVazioVF(){ return {respostas: 0, cards: 0, acertos: 0, tempo_ms: 0, primeira: null, ultima: null, meta_dia: 800}; }
 // upload/edição de flash (vfQuestoesVfEscritaVF) e exclusão: a estrutura (totais por capítulo) muda
@@ -34544,7 +34551,9 @@ async function vfCarregarMapaPreProvaVF(forcar){
   let velha = false;
   try{ velha = localStorage.getItem('pq_pp_mapa_estr_velha') === '1'; }catch(e){}
   const e = vfPPEstruturaVF;
-  if(forcar || velha || !e || !e.salvoEm || Date.now() - e.salvoEm > VF_PP_ESTR_VALIDADE_MS) vfPPCarregarEstruturaVF();
+  // (v385) estrutura guardada antes das famílias (sem o campo 'familias') é velha: busca a nova
+  const semFamilias = !!(e && Array.isArray(e.celulas) && e.celulas.some(c => (c.total || 0) > 0 && c.familias === undefined));
+  if(forcar || velha || semFamilias || !e || !e.salvoEm || Date.now() - e.salvoEm > VF_PP_ESTR_VALIDADE_MS) vfPPCarregarEstruturaVF();
   if(forcar || Date.now() - vfPPUltimoProgVF > 3000) vfPPCarregarProgressoVF();
 }
 async function vfPPCarregarEstruturaVF(){
@@ -34628,7 +34637,7 @@ function vfPPCelulasVF(){
   const pm = vfPPProgressoVF ? vfPPProgressoVF.porChave : new Map();
   return e.celulas.map(c => {
     const p = pm.get(vfChaveMarcaMapaPreProvaVF(c.bib, c.capitulo, c.filtro));
-    return {...c, feitas: p ? (p.feitas || 0) : 0, acertos: p ? (p.acertos || 0) : 0, tempo_ms: p ? (p.tempo_ms || 0) : 0, tempo_real_ms: p && p.tempo_real_ms != null ? p.tempo_real_ms : null, respostas: p ? (p.respostas || 0) : 0, ultima: p ? p.ultima : null}; // (v383) + tempo real
+    return {...c, feitas: p ? (p.feitas || 0) : 0, acertos: p ? (p.acertos || 0) : 0, tempo_ms: p ? (p.tempo_ms || 0) : 0, tempo_real_ms: p && p.tempo_real_ms != null ? p.tempo_real_ms : null, familias_feitas: p ? (p.familias_feitas || 0) : 0, respostas: p ? (p.respostas || 0) : 0, ultima: p ? p.ultima : null}; // (v383) + tempo real
   });
 }
 // módulos (na ordem que vêm; "Fora do edital" no fim) → publicações POR pub_chave → capítulos
@@ -34744,10 +34753,13 @@ function vfHtmlMapaPreProvaVF(){
     <span><span class="bq-chip pp-zero"></span>nada feito</span>
     <span><span class="pp-legenda-grad"></span>quanto mais feito, mais vermelho</span>
     <span><span class="bq-chip pp-zero pp-chip-mal"></span>contorno: fui mal</span>
-    <span>No chip: capítulo e acerto. Toque para ver os números; segure para treinar.</span>
+    <span class="pp-leg-ico">${VF_PP_ICO_FAM} famílias cobertas</span><span class="pp-leg-ico">${VF_PP_ICO_AC} acerto</span><span>Toque para ver os números; segure para treinar.</span>
   </div>`;
   return avisos + seletor + controles + blocos + vazio + legenda;
 }
+// (v385) ícones dos dois números do chip: olho = famílias cobertas; visto = acerto
+const VF_PP_ICO_FAM = '<svg class="pp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const VF_PP_ICO_AC = '<svg class="pp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 function vfRotuloChipMapaPreProvaVF(c){
   const unico = vfEhUnicoMapaPreProvaVF(c);
   // (v382) parte de capítulo numerado leva o número junto ("45 · Parte 2"); sobra fora das partes = "outros"
@@ -34776,9 +34788,12 @@ function vfHtmlChipMapaPreProvaVF(p, c){
   }
   if(info.marca) cls.push('pp-chip-mal');
   const acerto = feitas ? Math.round((c.acertos || 0) / feitas * 100) + '%' : '–';
-  const titulo = total ? `${info.rotulo} · ${feitas.toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')} feitas${feitas ? ' · acerto ' + acerto : ''}${info.marca ? ' · fui mal' : ''}` : info.rotulo + ' · sem flash';
+  // (v385) famílias cobertas (família com pelo menos 1 cartão respondido desde o início)
+  const fams = c.familias || 0, famFeitas = c.familias_feitas || 0;
+  const famPct = fams ? Math.min(100, Math.round(famFeitas / fams * 100)) + '%' : '–';
+  const titulo = total ? `${info.rotulo} · famílias ${famFeitas} de ${fams} (${famPct}) · ${feitas.toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')} cartões${feitas ? ' · acerto ' + acerto : ''}${info.marca ? ' · fui mal' : ''}` : info.rotulo + ' · sem flash';
   return `<button type="button" class="${cls.join(' ')}" data-i="${i}"${typeof estiloCor === 'string' ? estiloCor : ''} title="${escapeHtml(titulo)}"${total ? '' : ' aria-disabled="true" tabindex="-1"'}>
-    <span class="bq-chip-cap">${escapeHtml(vfRotuloChipMapaPreProvaVF(c))}</span><span class="bq-chip-n">${total ? acerto : ''}</span></button>`;
+    <span class="bq-chip-cap">${escapeHtml(vfRotuloChipMapaPreProvaVF(c))}</span>${total ? `<span class="bq-chip-n pp-chip-fam">${VF_PP_ICO_FAM}${famPct}</span><span class="pp-chip-ac">${VF_PP_ICO_AC}${acerto}</span>` : '<span class="bq-chip-n"></span>'}</button>`;
 }
 function vfAlternarSoFaltaMapaPreProvaVF(){
   vfPreProvaMapaSoFaltaVF = !vfPreProvaMapaSoFaltaVF;
@@ -34841,6 +34856,7 @@ function vfAbrirPainelChipMapaVF(i, ancora){
   const linha = (rot, val, cls) => `<div class="bq-p-tipo"><span>${rot}</span><b${cls ? ` class="${cls}"` : ''}>${val}</b></div>`;
   const fmt = n => Number(n || 0).toLocaleString('pt-BR');
   const linhas = [
+    linha('Famílias cobertas', (c.familias || 0) ? `${fmt(c.familias_feitas || 0)} de ${fmt(c.familias)} (${pct((c.familias_feitas || 0) / c.familias)})` : '–'), // (v385)
     linha('Feitas', `${fmt(feitas)} de ${fmt(total)} (${pct(total ? feitas / total : 0)})`),
     linha('Acerto', feitas ? `${fmt(acertos)} de ${fmt(feitas)} (${pct(acertos / feitas)})` : '–', feitas && acertos / feitas < 0.7 ? 'pp-acerto-baixo' : ''),
     // (v383) tempo REAL (de uma resposta até a seguinte: inclui ler a correção; pausa de mais de 5 min fica fora),
