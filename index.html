@@ -3615,7 +3615,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-02-382';
+const VERSAO_APP = '2026-12-02-383';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -34628,7 +34628,7 @@ function vfPPCelulasVF(){
   const pm = vfPPProgressoVF ? vfPPProgressoVF.porChave : new Map();
   return e.celulas.map(c => {
     const p = pm.get(vfChaveMarcaMapaPreProvaVF(c.bib, c.capitulo, c.filtro));
-    return {...c, feitas: p ? (p.feitas || 0) : 0, acertos: p ? (p.acertos || 0) : 0, tempo_ms: p ? (p.tempo_ms || 0) : 0, respostas: p ? (p.respostas || 0) : 0, ultima: p ? p.ultima : null};
+    return {...c, feitas: p ? (p.feitas || 0) : 0, acertos: p ? (p.acertos || 0) : 0, tempo_ms: p ? (p.tempo_ms || 0) : 0, tempo_real_ms: p && p.tempo_real_ms != null ? p.tempo_real_ms : null, respostas: p ? (p.respostas || 0) : 0, ultima: p ? p.ultima : null}; // (v383) + tempo real
   });
 }
 // módulos (na ordem que vêm; "Fora do edital" no fim) → publicações POR pub_chave → capítulos
@@ -34648,6 +34648,14 @@ function vfAgruparMapaPreProvaVF(celulas, lado){
 }
 function vfSomaMapaPreProvaVF(cels){
   return cels.reduce((a, c) => ({total: a.total + (c.total || 0), feitas: a.feitas + (c.feitas || 0), acertos: a.acertos + (c.acertos || 0)}), {total: 0, feitas: 0, acertos: 0});
+}
+function vfPPTempoPorCardVF(c){ // (v383) "1:26" ou "45 s"
+  const real = c.tempo_real_ms != null;
+  const div = real ? (c.respostas || 0) : (c.feitas || 0);
+  const ms = real ? c.tempo_real_ms : c.tempo_ms;
+  if(!div || !ms) return '–';
+  const s = Math.round(ms / div / 1000);
+  return s < 60 ? s + ' s' : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 }
 function vfPPFmtTempoVF(ms){
   const min = Math.round((Number(ms) || 0) / 60000);
@@ -34835,8 +34843,10 @@ function vfAbrirPainelChipMapaVF(i, ancora){
   const linhas = [
     linha('Feitas', `${fmt(feitas)} de ${fmt(total)} (${pct(total ? feitas / total : 0)})`),
     linha('Acerto', feitas ? `${fmt(acertos)} de ${fmt(feitas)} (${pct(acertos / feitas)})` : '–', feitas && acertos / feitas < 0.7 ? 'pp-acerto-baixo' : ''),
-    linha('Tempo total', feitas ? vfPPFmtTempoVF(c.tempo_ms) : '–'),
-    linha('Tempo médio por card', feitas && c.tempo_ms ? Math.round(c.tempo_ms / feitas / 1000) + ' s' : '–'),
+    // (v383) tempo REAL (de uma resposta até a seguinte: inclui ler a correção; pausa de mais de 5 min fica fora),
+    // não só até tocar em Verdadeiro/Falso. Sem o campo novo no banco, cai no tempo antigo
+    linha('Tempo total', feitas ? vfPPFmtTempoVF(c.tempo_real_ms != null ? c.tempo_real_ms : c.tempo_ms) : '–'),
+    linha('Tempo por card', vfPPTempoPorCardVF(c)),
     linha('Respostas', fmt(c.respostas)),
     linha('Última vez', c.ultima ? new Date(c.ultima).toLocaleString('pt-BR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '–')
   ];
