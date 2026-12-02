@@ -3615,7 +3615,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-01-381';
+const VERSAO_APP = '2026-12-02-382';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -34502,7 +34502,7 @@ let vfPPErroEstrVF = '', vfPPErroProgVF = '';
 let vfPPUltimoProgVF = 0;
 let vfPPScrollVF = null;          // rolagem da tela ao abrir um treino pelo mapa (volta no mesmo lugar)
 const VF_PP_ESTR_VALIDADE_MS = 10 * 60 * 1000;
-function vfPPChaveLSVF(tipo){ return 'pq_pp_mapa_' + tipo + '_' + ((usuarioAtual && usuarioAtual.id) || 'x'); }
+function vfPPChaveLSVF(tipo){ return 'pq_pp_mapa_' + (tipo === 'estr' ? 'estr2' : tipo) + '_' + ((usuarioAtual && usuarioAtual.id) || 'x'); } // (v382) estr2: estrutura com as partes dos capítulos numerados
 function vfPPDiaHojeVF(){ return vfChaveDiaLocalVF(new Date()); }
 function vfPPHojeVazioVF(){ return {respostas: 0, cards: 0, acertos: 0, tempo_ms: 0, primeira: null, ultima: null, meta_dia: 800}; }
 // upload/edição de flash (vfQuestoesVfEscritaVF) e exclusão: a estrutura (totais por capítulo) muda
@@ -34612,9 +34612,13 @@ function vfTrocarEditalMapaPreProvaVF(ed){
   vfRenderizarPreProvaVF();
 }
 function vfLadoMapaPreProvaVF(c){ return c.edital === 'nova' ? 'nova' : 'antiga'; } // 'fora' entra no lado antiga
+function vfEhUnicoMapaPreProvaVF(c){ return !!(c.capitulo_unico || /^[ÚUúu]nico$/.test(String(c.capitulo || ''))); }
 function vfNomeCapituloMapaPreProvaVF(c){
-  if(c.filtro_nome) return c.filtro_nome;
-  return vfEtiquetaCapituloVF(c.rotulo_capitulo || rotuloCapituloDoLivro(c.publicacao), c.capitulo) || String(c.capitulo || '');
+  const cap = vfEtiquetaCapituloVF(c.rotulo_capitulo || rotuloCapituloDoLivro(c.publicacao), c.capitulo) || String(c.capitulo || '');
+  // (v382) capítulo numerado dividido em partes: "Capítulo 45 · Parte 2"; o que sobra fora das partes: "Capítulo 45 · outros"
+  if(c.filtro_nome) return vfEhUnicoMapaPreProvaVF(c) ? c.filtro_nome : cap + ' · ' + c.filtro_nome;
+  if(c.resto) return vfEhUnicoMapaPreProvaVF(c) ? 'outros' : cap + ' · outros';
+  return cap;
 }
 function vfChaveMarcaMapaPreProvaVF(bib, capitulo, filtro){ return bib + '|' + capitulo + '|' + (filtro || ''); }
 // estrutura + progresso, juntos pela chave bib|capitulo|filtro
@@ -34737,12 +34741,15 @@ function vfHtmlMapaPreProvaVF(){
   return avisos + seletor + controles + blocos + vazio + legenda;
 }
 function vfRotuloChipMapaPreProvaVF(c){
-  if(c.filtro_nome) return c.filtro_nome;
-  if(c.capitulo_unico || /^[ÚUúu]nico$/.test(String(c.capitulo || ''))) return 'doc';
+  const unico = vfEhUnicoMapaPreProvaVF(c);
+  // (v382) parte de capítulo numerado leva o número junto ("45 · Parte 2"); sobra fora das partes = "outros"
+  if(c.filtro_nome) return unico ? c.filtro_nome : String(c.capitulo || '') + ' · ' + c.filtro_nome;
+  if(c.resto) return unico ? 'outros' : String(c.capitulo || '') + ' · outros';
+  if(unico) return 'doc';
   return String(c.capitulo || '');
 }
 function vfInfoChipMapaPreProvaVF(p, c){
-  const unicoSemParte = !c.filtro_nome && (c.capitulo_unico || /^[ÚUúu]nico$/.test(String(c.capitulo || '')));
+  const unicoSemParte = !c.filtro_nome && !c.resto && vfEhUnicoMapaPreProvaVF(c);
   const nomeCap = unicoSemParte ? '' : vfNomeCapituloMapaPreProvaVF(c);
   return {rotulo: nomeCap ? p.nome + ' · ' + nomeCap : p.nome, nomeCap, marca: vfPreProvaMarcasVF.get(vfChaveMarcaMapaPreProvaVF(c.bib, c.capitulo, c.filtro))};
 }
