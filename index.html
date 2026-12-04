@@ -3622,7 +3622,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-02-387';
+const VERSAO_APP = '2026-12-04-388';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -16508,7 +16508,7 @@ let vfAvisosRodeiTudoMostradosVF = new Set();
 // Marítima, cap. 1: 31 afirmações") - mesma lógica de nomes já usada no
 // placeholder do panorama, mas resumida numa linha só
 function vfNomeFiltroAtualVF(){
-  if(Array.isArray(filtroVF.idsFixos)) return filtroVF.idsFixosRotulo || 'Esse treino'; // (v375) treino da pré-prova: o nome é o trecho
+  if(Array.isArray(filtroVF.idsFixos)){ const tp = vfNomeTiposAtivosVF(); return (filtroVF.idsFixosRotulo || 'Esse treino') + (tp ? ' · ' + tp : ''); } // (v375) treino da pré-prova: o nome é o trecho; (v388) + tipo ligado
   const nomePublicacao = vfNomePublicacaoDoFiltroVF(); // publicação ou tema
   const partes = [];
   if(nomePublicacao) partes.push(nomePublicacao);
@@ -16529,6 +16529,7 @@ function vfMontarPlaceholderPanoramaVF(){
     <div style="height:1px;background:#eee;margin:14px 0"></div>
     <div class="vf-secao-titulo">Panorama deste treino</div>
     <div class="vf-filtro-linha"><span style="flex-shrink:0">Trecho</span><span class="vf-filtro-valor" style="font-size:var(--fs-d);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${escapeHtml(rotFx)}">${escapeHtml(rotFx)}</span></div>
+    ${vfNomeTiposAtivosVF() ? `<div class="vf-filtro-linha"><span>Tipo</span><span class="vf-filtro-valor" style="font-size:var(--fs-d)">${escapeHtml(vfNomeTiposAtivosVF())}</span></div>` : ''}
     <div class="vf-filtro-linha"><span>Afirmações disponíveis</span><span class="vf-filtro-valor">${nFx[0]}</span></div>
     <div class="vf-filtro-linha"><span>Vistas ao menos uma vez</span><span class="vf-filtro-valor">${nFx[1]}</span></div>
     <div class="vf-filtro-linha"><span>Nunca vistas</span><span class="vf-filtro-valor">${nFx[2]}</span></div>
@@ -17266,8 +17267,10 @@ async function recarregarPoolEContinuarVF(ehEntradaInicialVF){
   }
   vfRecalcularAutoVF(); // v4 - ritmo Auto acompanha o filtro carregado
   if(ehEntradaInicialVF) vfPreaquecerProgressoVF(); // painel de Progresso já com números no primeiro toque
+  vfAtualizarTextoChipFilaFlashVF(); // (v388) o recorte do chip é contado no pool novo
   if(!pool.length){
     vfLimparOverlayCargaFiltroVF(el);
+    if(Array.isArray(filtroVF.idsFixos) && vfNomeTiposAtivosVF()){ vfMostrarFimTipoPreProvaVF(true); return; } // (v388)
     if(filtroVF.termo){
       el.innerHTML = `<div style="padding:24px 4px;color:#888;text-align:center">
         <p>Nenhuma questão com "${escapeHtml(filtroVF.termo)}" nesse filtro. Tente em inglês/português, amplie o filtro, ou <a href="#" onclick="event.preventDefault();vfAbrirGlossarioVF('${escapeHtml(filtroVF.termo)}')" style="color:#B23A34">adicione o par no glossário</a>.</p>
@@ -17341,6 +17344,7 @@ async function avancarParaProximaVF(){
   if(Array.isArray(filtroVF.idsFixos)){ // (v371) pré-prova: a próxima é a primeira da lista ainda não respondida neste treino
     const pickFixo = vfEscolherProximaIdsFixosVF(estadoVF.pool, agoraMs, estadoVF.contadorGlobal);
     if(!pickFixo){
+      if(vfNomeTiposAtivosVF()){ vfMostrarFimTipoPreProvaVF(false); return; } // (v388) acabaram só os do tipo: o treino continua
       vfMostrarFimListaPreProvaVF();
       document.getElementById('vf-barra-fixa').className = 'vf-barra-fixa hidden'; document.documentElement.style.setProperty('--vf-barra-fixa-altura', '0px');
       return;
@@ -17537,9 +17541,18 @@ async function mudarFiltroPublicacaoVF(){
 // à toa). Cancela qualquer espera pendente e recomeça a cada mudança -
 // só dispara de verdade quando a pessoa já parou de mexer nos filtros
 let vfTimerDebounceRecarregarPoolVF = null;
-function vfRecarregarPoolComDebounceVF(){
-  if(vfTarefaFilaFlashAtivaVF){ vfTarefaFilaFlashAtivaVF = null; } // (05/11) mexeu no filtro na mão: o chip da tarefa do Flash de hoje some
-  if(filtroVF.idsFixos){ delete filtroVF.idsFixos; delete filtroVF.idsFixosChave; delete filtroVF.idsFixosRotulo; vfEncerrarTreinoPreProvaVF(); } // (v371) idem: sai da lista fixa da pré-prova
+function vfRecarregarPoolComDebounceVF(opcoes){
+  // (v388) dentro de um treino da Pré-prova, mexer só no Tipo (Número/Lista/
+  // Data/Inconsistente) não encerra o treino: a lista fixa e o chip ficam e o
+  // pool vem com os dois recortes (carregarPoolVF já aplica idsFixos e o tipo
+  // juntos). Escopo (módulo, publicação, tema, capítulo, termo, tag, Partes)
+  // continua encerrando, como antes
+  const soTipoNoTreinoVF = !!(opcoes && opcoes.soTipo) && Array.isArray(filtroVF.idsFixos);
+  if(!soTipoNoTreinoVF){
+    if(filtroVF.idsFixos) vfAdotarEscopoMostradoTreinoVF(); // (v388) sai do treino do Mapa no capítulo que a barra mostrava
+    if(vfTarefaFilaFlashAtivaVF){ vfTarefaFilaFlashAtivaVF = null; } // (05/11) mexeu no filtro na mão: o chip da tarefa do Flash de hoje some
+    if(filtroVF.idsFixos){ delete filtroVF.idsFixos; delete filtroVF.idsFixosChave; delete filtroVF.idsFixosRotulo; vfEncerrarTreinoPreProvaVF(); } // (v371) idem: sai da lista fixa da pré-prova
+  }
   clearTimeout(vfTimerDebounceRecarregarPoolVF);
   vfTimerDebounceRecarregarPoolVF = setTimeout(() => {
     vfTimerDebounceRecarregarPoolVF = null;
@@ -17756,7 +17769,7 @@ function toggleFiltroTagVF(tipo){
   filtroVF[tipo] = !filtroVF[tipo];
   vfPintarBotoesFiltroTipoVF();
   vfAtualizarContagensRecortesVF(); // as contagens dos recortes respeitam Tipo/Inconsistente
-  vfRecarregarPoolComDebounceVF();
+  vfRecarregarPoolComDebounceVF({soTipo: true}); // (v388) no treino da Pré-prova não encerra o treino
 }
 // pinta os três botões a partir do estado - chamado no toggle e também
 // na abertura do app: o filtro é restaurado do localStorage, e sem isso
@@ -18376,7 +18389,13 @@ async function popularFiltroModuloVF(){
 // filtro funcionava "nos bastidores" mas a tela mostrava "Todos os
 // módulos" mesmo com um filtro ativo de verdade
 async function vfRestaurarUIFiltroVF(){
-  const {modulo, publicacao, capitulo, numero, lista, termo, tema} = filtroVF;
+  let {modulo, publicacao, capitulo, numero, lista, termo, tema} = filtroVF;
+  // (v388) treino aberto pelo Mapa: a barra mostra a publicação e o capítulo
+  // do chip. Só exibição - filtroVF continua sem eles e quem manda no pool é
+  // a lista fixa. Mexer nesses selects tira do treino (vfAdotarEscopoMostradoTreinoVF)
+  const oMapaVF = vfOrigemMapaTreinoVF();
+  const bibMapaVF = oMapaVF && !modulo && !publicacao && !tema ? bibliografiaCache.find(b => b.id === oMapaVF.bib) : null;
+  if(bibMapaVF){ modulo = bibMapaVF.modulo_pscpp || null; publicacao = bibMapaVF.id; capitulo = oMapaVF.capitulo || null; }
   if(modulo){
     document.getElementById('vf-filtro-modulo').value = modulo;
     const elPub = document.getElementById('vf-filtro-publicacao');
@@ -18405,6 +18424,11 @@ async function vfRestaurarUIFiltroVF(){
       ).join('');
       elCap.disabled = false;
       if(capitulo) elCap.value = capitulo;
+    }
+    // (v388) parte de capítulo (chip "45 · Parte 2"): o capítulo selecionado mostra o nome do trecho
+    if(bibMapaVF && oMapaVF.filtro && filtroVF.idsFixosRotulo){
+      const opt = elCap.options[elCap.selectedIndex];
+      if(opt && opt.value){ opt.dataset.rotuloOriginal = opt.textContent; opt.textContent = filtroVF.idsFixosRotulo; }
     }
   }
   vfPintarBotoesFiltroTipoVF(); // Número/Lista/Data/Inconsistente do filtro restaurado
@@ -21170,6 +21194,8 @@ async function vfComecarTarefaFilaFlashInternoVF(t){
   }
 }
 function vfChipFilaFlashTextoVF(t){
+  const rTipo = vfRecorteTipoTreinoPreProvaVF(t); // (v388) "faltam 12 de 31 · Número"
+  if(rTipo) return (rTipo.faltam > 0 ? `<span class="pq-chip-n">${rTipo.faltam}</span> de ${rTipo.total}` : 'zerado') + ` · ${escapeHtml(rTipo.nome)}`;
   return t.faltam > 0 ? `<span class="pq-chip-n">${t.faltam}</span> de ${t.cota}` : 'zerado';
 }
 function vfChipFilaFlashVF(){
@@ -34339,6 +34365,69 @@ async function vfAbrirTreinoPreProvaVF(t){
     await vfIniciarSessaoFlashVF();
     if(!vfSessaoAtivaVF) vfAtualizarOverlaySessaoVF();
   }
+}
+// (v388) origem do treino da Pré-prova quando ele veio de um chip do Mapa
+function vfOrigemMapaTreinoVF(){
+  const t = vfTarefaFilaFlashAtivaVF;
+  const o = t && t.preProva && t.preProva.origem;
+  return (Array.isArray(filtroVF.idsFixos) && o && o.tipo === 'mapa' && o.bib) ? o : null;
+}
+// (v388) saindo do treino do Mapa por mudança de escopo: o filtro normal fica
+// com o que a barra mostrava (módulo/publicação/capítulo do chip), não vazio
+function vfAdotarEscopoMostradoTreinoVF(){
+  if(!vfOrigemMapaTreinoVF()) return;
+  const elCap = document.getElementById('vf-filtro-capitulo');
+  if(elCap) [...elCap.options].forEach(opt => { if(opt.dataset.rotuloOriginal){ opt.textContent = opt.dataset.rotuloOriginal; delete opt.dataset.rotuloOriginal; } });
+  if(!filtroVF.modulo){ const m = document.getElementById('vf-filtro-modulo')?.value; if(m) filtroVF.modulo = m; }
+  if(!filtroVF.publicacao && !filtroVF.tema) vfLerSelectPublicacaoFlashVF();
+  if(!filtroVF.capitulo && filtroVF.publicacao && elCap && !elCap.disabled) filtroVF.capitulo = elCap.value || null;
+}
+// (v388) nome dos tipos ligados, pro chip e pros avisos ("Número", "Número + Lista")
+function vfNomeTiposAtivosVF(){
+  const n = [filtroVF.numero ? 'Número' : null, filtroVF.lista ? 'Lista' : null, filtroVF.data ? 'Data' : null].filter(Boolean).join(' + ');
+  return filtroVF.inconsistente ? (n ? n + ' · Inconsistente' : 'Inconsistente') : n;
+}
+// (v388) com tipo ligado no treino: total = cartões da lista que estão no pool
+// (o pool já é lista ∩ tipo); faltam = os desses que ainda estão pendentes
+function vfRecorteTipoTreinoPreProvaVF(t){
+  if(!t || !t.preProva || !Array.isArray(filtroVF.idsFixos)) return null;
+  const nome = vfNomeTiposAtivosVF();
+  if(!nome) return null;
+  const ids = new Set(filtroVF.idsFixos);
+  let total = 0, faltam = 0;
+  ((estadoVF && Array.isArray(estadoVF.pool)) ? estadoVF.pool : []).forEach(q => {
+    if(!ids.has(q.id)) return;
+    total++;
+    if(t.preProva.pendentes.has(q.id)) faltam++;
+  });
+  return {nome, total, faltam};
+}
+function vfAtualizarTextoChipFilaFlashVF(){
+  const t = vfTarefaFilaFlashAtivaVF;
+  const chip = document.getElementById('vf-chip-fila-flash');
+  if(t && chip && chip.lastElementChild) chip.lastElementChild.innerHTML = vfChipFilaFlashTextoVF(t);
+}
+// (v388) acabaram (ou não há) cartões do tipo ligado dentro da lista: avisa e
+// oferece desligar o tipo, sem encerrar o treino
+function vfMostrarFimTipoPreProvaVF(nenhum){
+  const el = document.getElementById('vf-conteudo');
+  const nome = vfNomeTiposAtivosVF();
+  const o = vfOrigemMapaTreinoVF();
+  const onde = (o && !o.filtro) ? 'deste capítulo' : `de "${escapeHtml(filtroVF.idsFixosRotulo || 'esse trecho')}"`;
+  const msg = nenhum ? `Não há cartões de ${escapeHtml(nome)} ${onde}.` : `Acabaram os de ${escapeHtml(nome)} ${onde}.`;
+  el.innerHTML = `<div style="padding:24px 4px;color:#888;text-align:center">
+    <p>${msg}</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;max-width:420px;margin:12px auto 0">
+      <button class="btn-primario" onclick="vfDesligarTipoTreinoPreProvaVF()">Desligar o filtro</button>
+      <button class="btn-secundario" onclick="vfVoltarPreProvaVF()">Voltar à pré-prova</button>
+    </div>
+  </div>`;
+  document.getElementById('vf-barra-fixa').className = 'vf-barra-fixa hidden'; document.documentElement.style.setProperty('--vf-barra-fixa-altura', '0px');
+}
+function vfDesligarTipoTreinoPreProvaVF(){
+  VF_FILTROS_TIPO_VF.forEach(k => { filtroVF[k] = false; });
+  vfPintarBotoesFiltroTipoVF();
+  recarregarPoolEContinuarVF(); // a lista inteira volta; os já respondidos neste treino não repetem (vfPreProvaRespondidosVF)
 }
 function vfSalvarTreinoPreProvaVF(){
   const t = vfTarefaFilaFlashAtivaVF;
