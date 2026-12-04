@@ -3622,7 +3622,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-04-388';
+const VERSAO_APP = '2026-12-04-389';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -15183,7 +15183,25 @@ async function vfGravarCachePoolVF(lista){
 // Número/Lista/Data, importar) invalida o "fresco": a próxima carga de pool
 // faz uma diferença rápida antes de filtrar, pra refletir o que mudou
 function vfInvalidarListaCompactaVF(){ if(vfListaCompactaVF) vfListaCompactaVF.sincronizadoEm = 0; }
-function vfQuestoesVfEscritaVF(){ vfInvalidarListaCompactaVF(); if(typeof vfPPEstruturaVelhaVF === 'function') vfPPEstruturaVelhaVF(); /* (v378) mapa da pré-prova refaz a estrutura */ return sb.from('questoes_vf'); }
+// (v389) o mapa da pré-prova só vence a estrutura quando a escrita mexe no que
+// ela conta: cadastro/exclusão (insert/upsert/delete) ou, num update, capítulo,
+// publicação, anulada ou trechos_fonte (de onde sai a família). Corrigir texto
+// ou explicação no meio do treino não obriga a buscar a estrutura de novo
+const VF_PP_CAMPOS_ESTRUTURA_VF = ['capitulo', 'bibliografia_id', 'anulada', 'trechos_fonte', 'autor_id'];
+function vfQuestoesVfEscritaVF(){
+  vfInvalidarListaCompactaVF();
+  const alvo = sb.from('questoes_vf');
+  const marcar = () => { if(typeof vfPPEstruturaVelhaVF === 'function') vfPPEstruturaVelhaVF(); };
+  return new Proxy(alvo, {get(t, k){
+    const v = t[k];
+    if(typeof v !== 'function') return v;
+    return (...args) => {
+      if(k === 'insert' || k === 'upsert' || k === 'delete') marcar();
+      else if(k === 'update'){ const o = args[0] || {}; if(Object.keys(o).some(c => VF_PP_CAMPOS_ESTRUTURA_VF.includes(c))) marcar(); }
+      return v.apply(t, args);
+    };
+  }});
+}
 async function vfObterListaCompactaVF(){
   if(vfListaCompactaEmVooVF) return vfListaCompactaEmVooVF;
   vfListaCompactaEmVooVF = (async () => {
@@ -31717,6 +31735,7 @@ async function processarArquivoVF(textoBruto, nomeArquivoAtual, loteUploadId, co
     // não grava filtro); o resultado avisa quantas ficaram sem ligar.
     let filtroNaoLigado = false;
     if(!error && inserida?.id && codigoPQ?.filtro_id){
+      if(typeof vfPPEstruturaVelhaVF === 'function') vfPPEstruturaVelhaVF(); // (v389) cartão ligado a uma Parte: o mapa refaz os chips
       const {error: erroFiltro} = await sb.from('questoes_vf_filtros').insert({questao_vf_id: inserida.id, filtro_id: codigoPQ.filtro_id});
       if(erroFiltro) filtroNaoLigado = true;
     }
@@ -34557,6 +34576,8 @@ async function vfVoltarPreProvaVF(){
     if(ct && vfPPScrollVF != null){ ct.scrollTop = vfPPScrollVF; requestAnimationFrame(() => { ct.scrollTop = vfPPScrollVF; }); }
     const ate0 = Date.now() + 4000;
     while(escritasPendentesVF.size && Date.now() < ate0) await new Promise(r => setTimeout(r, 120));
+    if(vfPPEstruturaMarcadaVelhaVF()) vfPPCarregarEstruturaVF(); // (v389) mudou Parte/capítulo/cadastro durante o treino: estrutura junto
+    else vfPPConferirPartesVF(); // (v389) Parte mexida fora do app
     vfPPCarregarProgressoVF();
     return;
   }
@@ -34606,7 +34627,38 @@ function vfPPChaveLSVF(tipo){ return 'pq_pp_mapa_' + (tipo === 'estr' ? 'estr3' 
 function vfPPDiaHojeVF(){ return vfChaveDiaLocalVF(new Date()); }
 function vfPPHojeVazioVF(){ return {respostas: 0, cards: 0, acertos: 0, tempo_ms: 0, tempo_real_ms: 0, ultima_real: null, primeira: null, ultima: null, meta_dia: 800}; }
 // upload/edição de flash (vfQuestoesVfEscritaVF) e exclusão: a estrutura (totais por capítulo) muda
-function vfPPEstruturaVelhaVF(){ try{ localStorage.setItem('pq_pp_mapa_estr_velha', '1'); }catch(e){} }
+let vfPPTimerEstrVelhaVF = null;
+function vfPPEstruturaVelhaVF(){
+  try{ localStorage.setItem('pq_pp_mapa_estr_velha', '1'); }catch(e){}
+  // (v389) com o Mapa na tela, busca a estrutura nova em segundo plano (espera as gravações assentarem)
+  clearTimeout(vfPPTimerEstrVelhaVF);
+  vfPPTimerEstrVelhaVF = setTimeout(async () => {
+    const tela = document.getElementById('aba-pre-prova');
+    if(!tela || tela.classList.contains('hidden')) return;
+    const ate = Date.now() + 4000;
+    while(typeof escritasPendentesVF !== 'undefined' && escritasPendentesVF.size && Date.now() < ate) await new Promise(r => setTimeout(r, 120));
+    vfPPCarregarEstruturaVF();
+  }, 800);
+}
+function vfPPEstruturaMarcadaVelhaVF(){ try{ return localStorage.getItem('pq_pp_mapa_estr_velha') === '1'; }catch(e){ return false; } }
+// (v389) assinatura das Partes (filtros_capitulo_vf: 80 e poucas linhas, leve).
+// Parte criada, renomeada, reordenada ou apagada em QUALQUER lugar (outro
+// aparelho, direto no Supabase) muda a assinatura e o mapa refaz a estrutura
+async function vfPPAssinaturaPartesVF(){
+  const {data, error} = await sb.from('filtros_capitulo_vf').select('id, nome, ordem, capitulo, pai_id, bibliografia_id');
+  if(error || !Array.isArray(data)) return null;
+  return data.map(f => [f.id, f.nome, f.ordem, f.capitulo, f.pai_id, f.bibliografia_id].join('~')).sort().join('|');
+}
+let vfPPUltimaConferenciaPartesVF = 0;
+async function vfPPConferirPartesVF(){
+  if(vfPPCarregandoEstrVF || Date.now() - vfPPUltimaConferenciaPartesVF < 3000) return; // entrar na tela e voltar do treino chamam juntos
+  vfPPUltimaConferenciaPartesVF = Date.now();
+  const e = vfPPEstruturaVF;
+  let sig = null;
+  try{ sig = await vfPPAssinaturaPartesVF(); }catch(err){ return; }
+  if(sig == null || vfPPCarregandoEstrVF) return;
+  if(!e || e.sigPartes !== sig) vfPPCarregarEstruturaVF(); // estrutura guardada sem assinatura (antes da v389) também refaz uma vez
+}
 function vfPPLerCacheVF(){
   try{
     if(!vfPPEstruturaVF){
@@ -34647,6 +34699,7 @@ async function vfCarregarMapaPreProvaVF(forcar){
   // (v385) estrutura guardada antes das famílias (sem o campo 'familias') é velha: busca a nova
   const semFamilias = !!(e && Array.isArray(e.celulas) && e.celulas.some(c => (c.total || 0) > 0 && c.familias === undefined));
   if(forcar || velha || semFamilias || !e || !e.salvoEm || Date.now() - e.salvoEm > VF_PP_ESTR_VALIDADE_MS) vfPPCarregarEstruturaVF();
+  else vfPPConferirPartesVF(); // (v389)
   if(forcar || Date.now() - vfPPUltimoProgVF > 3000) vfPPCarregarProgressoVF();
 }
 async function vfPPCarregarEstruturaVF(){
@@ -34654,14 +34707,23 @@ async function vfPPCarregarEstruturaVF(){
   vfPPCarregandoEstrVF = true; vfPPErroEstrVF = '';
   vfRenderizarPreProvaVF();
   try{
-    const {data, error} = await sb.rpc('pre_prova_mapa_estrutura_vf');
+    try{ localStorage.removeItem('pq_pp_mapa_estr_velha'); }catch(err){} // (v389) tira antes: o que marcar durante a busca vale pra próxima
+    const [{data, error}, sigPartes] = await Promise.all([sb.rpc('pre_prova_mapa_estrutura_vf'), vfPPAssinaturaPartesVF().catch(() => null)]);
     if(error) throw error;
     if(!data || !Array.isArray(data.celulas)) throw new Error('o banco não devolveu o mapa');
-    vfPPEstruturaVF = {gerado_em: data.gerado_em, celulas: data.celulas, salvoEm: Date.now()};
-    try{ localStorage.setItem(vfPPChaveLSVF('estr'), JSON.stringify(vfPPEstruturaVF)); localStorage.removeItem('pq_pp_mapa_estr_velha'); }catch(err){}
+    vfPPEstruturaVF = {gerado_em: data.gerado_em, celulas: data.celulas, salvoEm: Date.now(), sigPartes};
+    // (v389) o mapa segue só o que o banco devolveu: progresso guardado de célula que não veio mais é descartado
+    if(vfPPProgressoVF && vfPPProgressoVF.porChave){
+      const chaves = new Set(data.celulas.map(c => vfChaveMarcaMapaPreProvaVF(c.bib, c.capitulo, c.filtro)));
+      let tirou = false;
+      [...vfPPProgressoVF.porChave.keys()].forEach(k => { if(!chaves.has(k)){ vfPPProgressoVF.porChave.delete(k); tirou = true; } });
+      if(tirou) vfPPSalvarProgressoVF();
+    }
+    try{ localStorage.setItem(vfPPChaveLSVF('estr'), JSON.stringify(vfPPEstruturaVF)); }catch(err){}
   }catch(err){
     console.error('Pré-prova (estrutura do mapa):', err);
     vfPPErroEstrVF = (err && err.message) || 'erro de rede';
+    try{ localStorage.setItem('pq_pp_mapa_estr_velha', '1'); }catch(e2){} // (v389) não conseguiu: continua vencida
   }finally{
     vfPPCarregandoEstrVF = false;
     vfRenderizarPreProvaVF();
