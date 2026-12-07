@@ -3622,7 +3622,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-04-389';
+const VERSAO_APP = '2026-12-07-390';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -5624,7 +5624,7 @@ async function coletarNotificacaoPdfNovo(){
     // módulo (não "agora"), pra uma questão nova que chegue LOGO DEPOIS
     // continuar sendo detectada como não vista da próxima vez. Dispara em
     // paralelo, sem esperar (não atrasa a tela aparecer)
-    sb.from('modulos_novidade_vista').upsert({usuario_id: usuarioAtual.id, modulo, visto_em: info.ultimaAtividade}, {onConflict:'usuario_id,modulo'});
+    sb.from('modulos_novidade_vista').upsert({usuario_id: usuarioAtual.id, modulo, visto_em: info.ultimaAtividade}, {onConflict:'usuario_id,modulo'}).then(() => {}, () => {}); // (v390) sem then a consulta nunca saía (mesmo achado do envio ao Tracker)
   });
   return itens;
 }
@@ -26870,7 +26870,7 @@ async function gerarSuperQuest(opcoes = {}){
   // misturada (19/10: "tem que ser tudo misturado")
   pool = embaralharFisherYates(vfMontarSuperQuestEquilibradoVF(pool, QUANTIDADE_SUPERQUEST));
 
-  const nomeCaderno = `SuperQuest ${new Date().toLocaleDateString('pt-BR')}` + (autores ? ` · ${autores.map(a => a.nome).join(', ')}` : '');
+  const nomeCaderno = 'SuperQuest' + (autores ? ` · ${autores.map(a => a.nome).join(', ')}` : ''); // (v390) sem data no nome: ela aparece à direita na lista
   const {data: novoCaderno} = await sb.from('cadernos').insert({
     usuario_id: usuarioAtual.id,
     nome: nomeCaderno,
@@ -26934,20 +26934,12 @@ async function montarCaderno(){
 
   // monta o nome: publicação específica > módulo genérico como base;
   // acrescenta capítulo (palavra completa - Capítulo/Chapter/Section,
-  // nunca abreviado) quando filtrado; e "Reforço" quando é esse o modo
-  let baseNome = filtroSelecionado.modulo || 'Caderno';
-  if(filtroSelecionado.publicacao && !filtroSelecionado.publicacao.startsWith('tema:')){
-    const bibEscolhidaNome = bibliografiaCache.find(b => b.id === filtroSelecionado.publicacao);
-    if(bibEscolhidaNome) baseNome = bibEscolhidaNome.nome_exibicao || bibEscolhidaNome.titulo;
-  }
-  if(filtroSelecionado.capitulo){
-    const rotuloCap = rotuloCapituloDoLivro(baseNome);
-    baseNome += ` – ${vfEtiquetaCapituloVF(rotuloCap, filtroSelecionado.capitulo)}`; // travessão curto (–), não longo (—)
-  }
-  if(document.getElementById('toggle-priorizar-erro').checked){
-    baseNome += ' · Reforço';
-  }
-  const nomeCaderno = nomeDigitado || `${baseNome} ${agora.toLocaleDateString('pt-BR')}`;
+  // nunca abreviado); e "Reforço" quando é esse o modo.
+  // (v390) o nome sai das QUESTÕES escolhidas, não só do filtro: todas da
+  // mesma publicação → o nome é ela; todas do mesmo capítulo → ", Capítulo 5"
+  // (ex.: "Economia Marítima, Capítulo 5"). Sem a data no nome: a data
+  // aparece à direita na lista de cadernos. É esse nome que vai pro Tracker
+  const nomeCaderno = nomeDigitado || vfNomeCadernoPelasQuestoesVF(questoesFiltradas, filtroSelecionado, document.getElementById('toggle-priorizar-erro').checked);
 
   // cria o caderno
   const {data: novoCaderno} = await sb.from('cadernos').insert({
@@ -26970,6 +26962,30 @@ async function montarCaderno(){
   document.getElementById('quests-filtros').classList.add('hidden');
   document.getElementById('quests-resolucao').classList.remove('hidden');
   renderizarQuestaoAtual();
+}
+
+// (v390) nome do caderno a partir das questões (ver criarCaderno)
+function vfNomeCadernoPelasQuestoesVF(questoes, filtro, reforco){
+  const lista = questoes || [];
+  const bibs = new Set(lista.map(q => q.bibliografia_id).filter(Boolean));
+  const idBib = bibs.size === 1 ? [...bibs][0]
+    : ((filtro && filtro.publicacao && !String(filtro.publicacao).startsWith('tema:')) ? filtro.publicacao : null);
+  const bib = idBib ? bibliografiaCache.find(b => b.id === idBib) : null;
+  let nome = bib ? (bib.nome_exibicao || bib.titulo) : ((filtro && filtro.modulo) || 'Caderno');
+  if(bib){
+    const caps = new Set(lista.map(q => q.capitulo == null ? '' : String(q.capitulo).trim()));
+    const cap = caps.size === 1 ? [...caps][0] : ((filtro && filtro.capitulo) || '');
+    if(cap && !bib.capitulo_unico && !/^[ÚUúu]nico$/.test(cap) && cap !== 'doc'){
+      nome += `, ${vfEtiquetaCapituloVF(rotuloCapituloDoLivro(bib.titulo), cap)}`;
+    }
+  }
+  if(reforco) nome += ' · Reforço';
+  return nome;
+}
+// (v390) data do caderno, à direita na lista (cinza claro)
+function vfDataCadernoListaVF(c){
+  const iso = (c.status === 'finalizado' && c.finalizado_em) ? c.finalizado_em : c.criado_em;
+  return iso ? new Date(iso).toLocaleDateString('pt-BR') : '';
 }
 
 /* ============================================================
@@ -27046,7 +27062,7 @@ async function carregarCadernosExistentes(){
         <span style="font-size:var(--fs-d);color:#111">${escapeHtml(c.nome||'Caderno sem nome')}</span>
         <span class="tx" style="font-size:var(--fs-e);padding:4px;cursor:pointer;color:#888" data-id="${c.id}" data-nome="${escapeHtml(c.nome||'Caderno sem nome')}" data-status="em_andamento" onclick="event.stopPropagation();abrirConfirmacaoExclusaoCaderno(this)">✕</span>
       </div>
-      <span style="color:#888;font-size:var(--fs-b)">${progresso}</span>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><span style="color:#888;font-size:var(--fs-b)">${progresso}</span><span style="color:#aaa;font-size:var(--fs-b);flex-shrink:0">${vfDataCadernoListaVF(c)}</span></div>
     </div>`;
   });
   const elA = document.getElementById('lista-cadernos-andamento');
@@ -27061,7 +27077,7 @@ async function carregarCadernosExistentes(){
         <span style="font-size:var(--fs-d);color:#111">${escapeHtml(c.nome||'Caderno sem nome')}</span>
         <span class="tx" style="font-size:var(--fs-e);padding:4px;cursor:pointer;color:#888" data-id="${c.id}" data-nome="${escapeHtml(c.nome||'Caderno sem nome')}" data-status="finalizado" onclick="event.stopPropagation();abrirConfirmacaoExclusaoCaderno(this)">✕</span>
       </div>
-      <span style="color:#888;font-size:var(--fs-d)">${stats.total} questões · ${pct}% de acerto</span>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><span style="color:#888;font-size:var(--fs-d)">${stats.total} questões · ${pct}% de acerto</span><span style="color:#aaa;font-size:var(--fs-b);flex-shrink:0">${vfDataCadernoListaVF(c)}</span></div>
     </div>`;
   });
   const elC = document.getElementById('lista-cadernos-concluidos');
@@ -28641,6 +28657,7 @@ async function finalizarCaderno(){
     const {data: marcacoesTempo} = await sb.from('respostas').select('respondido_em').eq('caderno_id', cadernoAtual.id);
     retratoParaTracker = {
       cadernoId: cadernoAtual.id,
+      nome: cadernoAtual.nome || null, // (v390) o Tracker grava a atividade com esse nome
       criadoEm: cadernoAtual.criado_em,
       finalizadoEm: new Date().toISOString(),
       tempoAtivoMs: vfTempoAtivoDeMarcacoesVF((marcacoesTempo || []).map(r => new Date(r.respondido_em).getTime())),
@@ -28836,6 +28853,7 @@ async function confirmarEnvioTracker(){
 
     payload = {
       origem: 'quest',
+      nome: retrato.nome || null, // (v390) nome da atividade no Tracker (ex.: "Economia Marítima, Capítulo 5"); sem ele, o Tracker cai no "PQ 0xx"
       data: dataAtividade,
       tempo_gasto_minutos: tempoMinutos,
       modulo: moduloUnico,
@@ -28859,11 +28877,19 @@ async function confirmarEnvioTracker(){
     if(resultado.ok){
       vfAtualizarAvisoVF(`Enviado como ${resultado.id_atividade} – ${resultado.questoes_gravadas} questões registradas no Tracker.`);
       // fire-and-forget: não precisa esperar pra já mostrar o resultado
+      // (v390) ACHADO REAL: essas duas gravações nunca aconteciam. A consulta do
+      // supabase-js só é enviada quando alguém espera por ela (await/then); sem
+      // isso o caderno ficava sem id_atividade_tracker - excluir aqui não
+      // apagava lá, e o botão "Enviar para o PSCPP Tracker" continuava ativo
+      // (risco de mandar o mesmo caderno duas vezes). O .then() dispara sem
+      // segurar o aviso de sucesso
       if(retrato.cadernoId){
-        sb.from('cadernos').update({enviado_tracker_em: new Date().toISOString(), id_atividade_tracker: resultado.id_atividade}).eq('id', retrato.cadernoId);
+        sb.from('cadernos').update({enviado_tracker_em: new Date().toISOString(), id_atividade_tracker: resultado.id_atividade}).eq('id', retrato.cadernoId)
+          .then(({error}) => { if(error) console.warn('cadernos (marcar enviado ao Tracker):', error.message); }, e => console.warn('cadernos (marcar enviado ao Tracker):', e));
       }
       if(retrato.sessaoVfId){
-        sb.from('sessoes_vf').update({enviado_tracker_em: new Date().toISOString(), id_atividade_tracker: resultado.id_atividade}).eq('id', retrato.sessaoVfId);
+        sb.from('sessoes_vf').update({enviado_tracker_em: new Date().toISOString(), id_atividade_tracker: resultado.id_atividade}).eq('id', retrato.sessaoVfId)
+          .then(({error}) => { if(error) console.warn('sessoes_vf (marcar enviado ao Tracker):', error.message); }, e => console.warn('sessoes_vf (marcar enviado ao Tracker):', e));
       }
       retratoTrackerAtual = null; // só zera depois de confirmado - "Tentar de novo" precisa dele em caso de erro
     }else{
@@ -31277,6 +31303,7 @@ function enviarCadernoAntigoParaTracker(cadernoId){
 
   const retrato = {
     cadernoId,
+    nome: dados.caderno.nome || null, // (v390)
     criadoEm: dados.caderno.criado_em,
     finalizadoEm: dados.caderno.finalizado_em,
     tempoAtivoMs: vfTempoAtivoDeMarcacoesVF((dados.respostas || []).map(r => new Date(r.respondido_em).getTime())),
