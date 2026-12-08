@@ -2553,6 +2553,7 @@ mas movido pra dentro de #content via JS logo na carga da página (ver
 vfMoverCanvasParaDentroDoContentVF) - isso é o que faz o traço rolar
 junto com o conteúdo em vez de ficar "grudado na tela" -->
 <div id="vf-barra-fixa" class="vf-barra-fixa hidden"></div>
+<div id="quest-barra-fixa" class="vf-barra-fixa hidden"></div><!-- (v394) barra fixa do caderno do Quest -->
 <canvas id="vf-canvas-desenho" style="display:none;position:absolute;top:0;left:0;width:100%;height:100%;z-index:280;pointer-events:none;touch-action:none"></canvas>
 <canvas id="vf-canvas-preview-destaque" style="display:none;position:absolute;top:0;left:0;width:100%;height:100%;z-index:281;pointer-events:none;touch-action:none"></canvas>
 
@@ -3625,7 +3626,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-08-393';
+const VERSAO_APP = '2026-12-08-394';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -5106,6 +5107,7 @@ document.addEventListener('focusin', (e)=>{
     const barraVF = document.getElementById('vf-barra-fixa');
     const ehNotaNaPaginaVF = !!e.target.closest('#vf-preview-notas-container, #vf-preview-notas-irmas-container');
     if(barraVF && !barraVF.classList.contains('hidden') && !ehNotaNaPaginaVF) barraVF.classList.add('teclado-aberto-vf');
+    document.getElementById('quest-barra-fixa')?.classList.add('teclado-aberto-vf'); // (v394) idem na barra do Quest
     setTimeout(()=>{ e.target.scrollIntoView({block:'center', behavior:'smooth'}); }, 300);
   }
 });
@@ -5115,6 +5117,7 @@ document.addEventListener('focusout', (e)=>{
     if(nav) nav.classList.remove('teclado-aberto');
     const barraVF = document.getElementById('vf-barra-fixa');
     if(barraVF) barraVF.classList.remove('teclado-aberto-vf');
+    document.getElementById('quest-barra-fixa')?.classList.remove('teclado-aberto-vf'); // (v394)
   }
 });
 
@@ -10159,7 +10162,7 @@ document.addEventListener('touchstart', (e) => {
   const t = e.changedTouches && e.changedTouches[0];
   if(!t) return;
   if(t.touchType === 'stylus'){ vfUltimaAtividadeCanetaMs = Date.now(); return; }
-  const naBarra = e.target.closest?.('#vf-barra-fixa, #vf-barra-desenho, #vf-painel-caneta, #vf-painel-borracha, #vf-painel-destaque');
+  const naBarra = e.target.closest?.('#vf-barra-fixa, #quest-barra-fixa, #vf-barra-desenho, #vf-painel-caneta, #vf-painel-borracha, #vf-painel-destaque'); // (v394) + barra do Quest
   if(!naBarra) return;
   const raio = Math.max(t.radiusX || 0, t.radiusY || 0);
   const desdeCaneta = Date.now() - vfUltimaAtividadeCanetaMs;
@@ -28335,6 +28338,35 @@ async function abrirInfoQuestao(questaoId){
   if(usuarioAtual?.is_admin && q.lote_upload_id) texto += `\n\nLote: ${q.lote_upload_id}`;
   document.getElementById('texto-info-questao').innerHTML = escapeHtml(texto).replace(/\n/g, '<br>');
 }
+// (v394) barra fixa do Quest: preenche, mostra só com o caderno aberto na
+// tela e reserva no fim do conteúdo a altura dela (nada fica escondido atrás)
+function vfPreencherBarraQuestVF(html){
+  const barra = document.getElementById('quest-barra-fixa');
+  if(!barra) return;
+  barra.innerHTML = html;
+  vfSincronizarBarraQuestVF();
+}
+function vfSincronizarBarraQuestVF(){
+  const barra = document.getElementById('quest-barra-fixa');
+  const res = document.getElementById('quests-resolucao');
+  const aba = document.getElementById('aba-quests');
+  if(!barra || !res) return;
+  const visivel = !res.classList.contains('hidden') && !(aba && aba.classList.contains('hidden')) && !!barra.innerHTML.trim();
+  barra.classList.toggle('hidden', !visivel);
+  res.style.paddingBottom = visivel ? (barra.offsetHeight + 8) + 'px' : '';
+}
+// abrir/fechar o caderno ou trocar de aba só mexe na classe .hidden desses
+// dois - um observador leve mantém a barra junto, sem lembrar de chamar em cada saída
+(function(){
+  const iniciar = () => {
+    const alvos = ['quests-resolucao', 'aba-quests'].map(id => document.getElementById(id)).filter(Boolean);
+    if(!alvos.length) return;
+    const obs = new MutationObserver(() => vfSincronizarBarraQuestVF());
+    alvos.forEach(el => obs.observe(el, {attributes: true, attributeFilter: ['class']}));
+    window.addEventListener('resize', () => { const b = document.getElementById('quest-barra-fixa'); if(b && !b.classList.contains('hidden')) vfSincronizarBarraQuestVF(); });
+  };
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
+})();
 function renderizarQuestaoAtual(){
   renderizarPillsCaderno();
   const q = questoesCaderno[indiceQuestaoAtual];
@@ -28439,7 +28471,7 @@ function renderizarQuestaoAtual(){
       })()}</div>
     </div>
     <div class="banco-alternativas">${htmlAlternativas}</div>
-    ${alternativas.length ? `<div style="margin-top:14px;height:44px;box-sizing:border-box${(jaRespondida || excluida) ? ';display:none' : ''}"><button class="btn-primario" style="width:100%;height:100%;box-sizing:border-box" ${!alternativaSelecionadaAtual?'disabled':''} onclick="confirmarRespostaCaderno()">Confirmar resposta</button></div>` : ''}
+    <!-- (v394) Confirmar resposta mora na barra fixa de baixo (#quest-barra-fixa) -->
     <div id="resultado-questao">${jaRespondida?renderizarResultado(q,resposta):''}</div>
     </div>
     ${excluida ? `
@@ -28451,16 +28483,24 @@ function renderizarQuestaoAtual(){
       </div>
     </div>` : ''}
     </div>
-    <div style="display:flex;gap:8px;margin-top:12px">
-      ${indiceQuestaoAtual>0?`<button class="btn-secundario" style="flex:1" onclick="irParaQuestao(${indiceQuestaoAtual-1})">← Anterior</button>`:''}
-      ${indiceQuestaoAtual<questoesCaderno.length-1?`<button class="btn-secundario" style="flex:1" onclick="irParaQuestao(${indiceQuestaoAtual+1})">Próxima →</button>`:''}
+`;
+
+  // (v394) barra fixa embaixo, igual à do Flash: Anterior / Confirmar / Próxima,
+  // Excluir/Finalizar caderno (quando todas respondidas) e a fileira de ações.
+  // Fica fora do conteúdo (mesma classe .vf-barra-fixa), sempre visível no fim da tela
+  const podeConfirmar = alternativas.length && !jaRespondida && !excluida;
+  const htmlBarraQuest = `
+    <div class="vf-barra-fixa-principal">
+      <button class="btn-secundario" style="flex:1" ${indiceQuestaoAtual>0?'':'disabled'} onclick="irParaQuestao(${indiceQuestaoAtual-1})">← Anterior</button>
+      ${podeConfirmar ? `<button class="btn-primario" style="flex:1" ${!alternativaSelecionadaAtual?'disabled':''} onclick="confirmarRespostaCaderno()">Confirmar</button>` : ''}
+      <button class="btn-secundario" style="flex:1" ${indiceQuestaoAtual<questoesCaderno.length-1?'':'disabled'} onclick="irParaQuestao(${indiceQuestaoAtual+1})">Próxima →</button>
     </div>
     ${todasRespondidas ? `
-    <div style="display:flex;gap:8px;margin-top:12px">
+    <div class="vf-barra-fixa-principal">
       <button style="flex:1;padding:10px;font-size:var(--fs-e);border-radius:8px;background:#fff;color:#A32D2D;border:0.5px solid #F7C1C1;font-family:inherit;cursor:pointer" data-id="${cadernoAtual.id}" data-nome="${nomeCadernoEscapado}" data-status="em_andamento" onclick="abrirConfirmacaoExclusaoCaderno(this)">Excluir caderno</button>
       ${!modoRevisaoCaderno ? `<button class="btn-primario" style="flex:1" onclick="finalizarCaderno()">Finalizar caderno</button>` : ''}
     </div>` : ''}
-    ${!excluida ? `<div class="banco-acoes${jaRespondida ? '' : ' acoes-bloqueadas'}"${jaRespondida ? '' : ' aria-disabled="true"'}>
+    ${!excluida ? `<div class="vf-barra-fixa-acoes${jaRespondida ? '' : ' acoes-bloqueadas'}"${jaRespondida ? '' : ' aria-disabled="true"'}>
       <button class="banco-acao-btn" onclick="abrirConfirmacaoExclusaoQuestao('${q.id}')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
         <span>Excluir</span>
@@ -28485,6 +28525,7 @@ function renderizarQuestaoAtual(){
       </button>
     </div>` : ''}`;
   document.getElementById('questao-atual').innerHTML = html;
+  vfPreencherBarraQuestVF(htmlBarraQuest);
   if(cadernoAtual && q) vfAplicarMarcacoesDoCacheVF('quest', cadernoAtual.id, q.id);
 }
 
