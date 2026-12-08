@@ -595,6 +595,9 @@ body.vf-marcacao-texto-ativa .vf-numeral-item-nao-marcavel,body.vf-marcacao-text
 #vf-correcao-atual{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 body.vf-marcacao-texto-ativa #vf-correcao-atual,body.vf-marcacao-texto-ativa #vf-correcao-atual *{-webkit-user-select:text;user-select:text;-webkit-touch-callout:none}
 .enunciado-linha{display:block;margin-top:10px;white-space:pre-wrap;position:relative}
+/* (v391) itens de lista do bloco "O que precisa saber": o marcador é ::before pra não entrar no texto copiado */
+.pq-ps-item{padding-left:16px}
+.pq-ps-item::before{content:'•';position:absolute;left:2px;top:0}
 .linha-numerada{display:flex;gap:8px;margin-top:10px;align-items:flex-start;position:relative}
 .linha-marcador{flex-shrink:0;font-weight:400;min-width:19px}
 .linha-texto{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:break-word}
@@ -3518,11 +3521,11 @@ pausado) trocam só via classList, sem reescrever HTML nenhum -->
   </div>
 </div>
 
-<div class="modal-overlay hidden" id="modal-explicacao-questao" onclick="if(event.target===this) fecharModal('modal-explicacao-questao')">
+<div class="modal-overlay hidden" id="modal-explicacao-questao" onclick="if(event.target===this) vfFecharModalExplicacaoQuestVF()">
   <div class="modal-conteudo" style="max-width:700px;display:flex;flex-direction:column">
     <h3 class="config-title" style="flex-shrink:0">Explicação</h3>
     <div id="conteudo-explicacao-questao" style="flex:1;min-height:0;overflow-y:auto;cursor:pointer" ontouchstart="vfMarcarToqueCanetaExplicacaoQuestVF(event)" onclick="vfCliqueNaExplicacaoQuestVF(event)"></div>
-    <button class="btn-secundario" style="width:100%;margin-top:14px;flex-shrink:0" onclick="fecharModal('modal-explicacao-questao')">Fechar</button>
+    <button class="btn-secundario" style="width:100%;margin-top:14px;flex-shrink:0" onclick="vfFecharModalExplicacaoQuestVF()">Fechar</button>
   </div>
 </div>
 
@@ -3622,7 +3625,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-07-390';
+const VERSAO_APP = '2026-12-08-393';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -3756,22 +3759,12 @@ function vfLimparApostrofoUnderscoreVF(texto){
 // final - função original tem múltiplos pontos de retorno diferentes
 // (formatos de questão diferentes), reestruturar ela por dentro seria
 // arriscado; fazer por fora é seguro e não toca em nada existente
-function formatarEnunciado(texto){
-  if(!texto) return formatarEnunciadoInterno(texto);
-  const {textoComPlaceholder, tabelas} = vfExtrairTabelasComoPlaceholderVF(texto);
-  return vfHifenInquebravelVF(vfReinserirTabelasVF(formatarEnunciadoInterno(textoComPlaceholder), tabelas));
-}
-function formatarEnunciadoInterno(texto){
-  if(!texto) return '(enunciado vazio – questão pode estar malformada)';
-  texto = vfLimparApostrofoUnderscoreVF(texto);
-  // colapsa qualquer quebra de linha/espaço interno pra um espaço só, ANTES
-  // de dividir em itens — sem isso, o texto respeita as quebras de linha
-  // originais do PDF (que quebravam numa largura de página estreita),
-  // fazendo o parágrafo parecer cortado antes da borda da tela, em vez de
-  // fluir naturalmente até o final e quebrar só onde o navegador decidir
-  let escapedCompleto = escapeHtml(texto).replace(/\s+/g, ' ').trim();
+// (v391) marcação dentro da linha (gregas, operadores, expoente, subscrito) -
+// era o começo de formatarEnunciadoInterno; saiu pra cá pra o bloco
+// "O QUE PRECISA SABER" usar exatamente a mesma, parágrafo por parágrafo
+function vfMarcacaoInlineQuestVF(escapedCompleto){
   escapedCompleto = vfAplicarMarcacaoMatematicaVF(escapedCompleto); // gregas, operadores, sqrt, sobrescrito com chaves - mesmo padrão do V/F
-  escapedCompleto = escapedCompleto
+  return escapedCompleto
     .replace(/([A-Za-zÀ-úΑ-Ωα-ω0-9∞Ā-ſḀ-ỿ\)\]\}]+)\^(<strong>)?(\(-?[0-9A-Za-zαβγδεζηθικλμνξοπρστυφχψω]{1,4}\/[0-9A-Za-zαβγδεζηθικλμνξοπρστυφχψω]{1,4}\)|\(-?[0-9]{1,4}\.[0-9]{1,4}\)|-?[A-Za-z0-9∞]{1,6})(<\/strong>)?/g, (m, base, abreNegrito, exp, fechaNegrito) => {
       if(!abreNegrito && !fechaNegrito) return base + vfSobrescritoOuTagVF(exp); // sem negrito envolvendo - pode tentar Unicode puro
       return base + '<sup>' + (abreNegrito?'<strong>':'') + exp + (fechaNegrito?'</strong>':'') + '</sup>'; // com negrito - Unicode perderia o negrito, mantém <sup> de sempre
@@ -3785,6 +3778,33 @@ function formatarEnunciadoInterno(texto){
     .replace(/(>)_((?:[Α-Ωα-ω∞]|[A-Za-z0-9̀-ͯĀ-ſḀ-ỿ]{1,6}))/g, (m, base, sub) => base + vfSubscritoOuTagVF(sub))
     .replace(/(>)\^((?:[Α-Ωα-ω∞]|[A-Za-z0-9+\-]{1,4}))/g, (m, base, exp) => base + vfSobrescritoOuTagVF(exp)) // subscrito logo depois de um grupo fechando - ex: (Yv·v)_{popa}, aplica ao grupo inteiro, não a uma letra isolada
     .replace(/([A-Za-zÀ-úΑ-Ωα-ωĀ-ſḀ-ỿ]+)_((?:[Α-Ωα-ω∞]|[A-Za-z0-9\u0300-\u036F\u0100-\u017F\u1E00-\u1EFF]{1,6}))/g, (m, base, sub) => base + vfSubscritoOuTagVF(sub)); // transforma o marcador de subscrito (ex: "C_D0", "V_∞") em subscrito visual de verdade
+}
+function formatarEnunciado(texto){
+  if(!texto) return formatarEnunciadoInterno(texto);
+  const {textoComPlaceholder, tabelas} = vfExtrairTabelasComoPlaceholderVF(texto);
+  return vfHifenInquebravelVF(vfReinserirTabelasVF(formatarEnunciadoInterno(textoComPlaceholder), tabelas));
+}
+function formatarEnunciadoInterno(texto){
+  if(!texto) return '(enunciado vazio – questão pode estar malformada)';
+  // (v391) bloco "O QUE PRECISA SABER" (gabarito comentado das questões de
+  // situação, desde 07/12/2026): sai ANTES de tudo, com as quebras de linha
+  // ainda no texto (o resto da função junta tudo numa linha só). Ordem na
+  // tela: análise das alternativas → bloco → TRECHOS DA FONTE. Questão sem o
+  // bloco não passa por aqui
+  const sepPS = vfSepararBlocoPrecisaSaberVF(texto);
+  if(sepPS){
+    return (sepPS.antes.trim() ? formatarEnunciadoInterno(sepPS.antes) : '')
+      + vfMontarBlocoPrecisaSaberVF(sepPS.bloco)
+      + (sepPS.trechos.trim() ? formatarEnunciadoInterno(sepPS.trechos) : '');
+  }
+  texto = vfLimparApostrofoUnderscoreVF(texto);
+  // colapsa qualquer quebra de linha/espaço interno pra um espaço só, ANTES
+  // de dividir em itens — sem isso, o texto respeita as quebras de linha
+  // originais do PDF (que quebravam numa largura de página estreita),
+  // fazendo o parágrafo parecer cortado antes da borda da tela, em vez de
+  // fluir naturalmente até o final e quebrar só onde o navegador decidir
+  let escapedCompleto = escapeHtml(texto).replace(/\s+/g, ' ').trim();
+  escapedCompleto = vfMarcacaoInlineQuestVF(escapedCompleto); // (v391) mesma marcação de antes, agora numa função
 
   // isola a seção "TRECHOS DA FONTE" ANTES de qualquer divisão em
   // alternativas (a, b, c...) — sem isso, menções tipo "Alternativas a) e
@@ -3963,6 +3983,55 @@ function formatarEnunciadoInterno(texto){
   }
 
   return escaped + textoFonte;
+}
+
+// (v391) separa o bloco "O QUE PRECISA SABER": do título (sozinho, em
+// maiúsculas) até "TRECHOS DA FONTE" ou o fim
+function vfSepararBlocoPrecisaSaberVF(texto){
+  const m = /O QUE PRECISA SABER\b/.exec(texto || '');
+  if(!m) return null;
+  const resto = texto.slice(m.index + m[0].length);
+  const t = resto.search(/TRECHOS DA FONTE\b/i);
+  return {antes: texto.slice(0, m.index), bloco: t >= 0 ? resto.slice(0, t) : resto, trechos: t >= 0 ? resto.slice(t) : ''};
+}
+// (v391) monta o bloco. Parágrafo: com \par no texto (convenção do PDF - a
+// linha em branco não sobrevive ao upload), cada \par abre um parágrafo e as
+// linhas seguintes são continuação dele (quebra do PDF, não de verdade); sem
+// \par (texto colado à mão), linha em branco ou cada linha vira parágrafo.
+// "- " abre item de lista; a linha seguinte sem "- " nem \par continua o item
+// (com \par sempre; sem \par, só se começar em minúscula). Cada parágrafo e
+// cada item é uma .enunciado-linha - toque copia só ele
+function vfMontarBlocoPrecisaSaberVF(bloco){
+  const texto = vfLimparApostrofoUnderscoreVF(String(bloco || '').replace(/\r/g, ''));
+  const temPar = /\\par\b/.test(texto);
+  const itens = [];
+  let atual = null;
+  const fechar = () => { if(atual && atual.texto.trim()) itens.push(atual); atual = null; };
+  texto.split('\n').forEach(linhaBruta => {
+    const linha = linhaBruta.trim();
+    if(!linha){ fechar(); return; }
+    linha.split(/\\par\b\s*/).forEach((pedaco, i) => {
+      if(i > 0) fechar();
+      const p = pedaco.trim();
+      if(!p) return;
+      if(/^[-•]\s+/.test(p)){ fechar(); atual = {tipo: 'item', texto: p.replace(/^[-•]\s+/, '')}; return; }
+      const continua = atual && i === 0 && (temPar || (atual.tipo === 'item' && /^[a-zà-ÿ0-9(]/.test(p)));
+      if(continua){ atual.texto += ' ' + p; return; }
+      fechar();
+      atual = {tipo: 'par', texto: p};
+    });
+  });
+  fechar();
+  if(!itens.length) return '';
+  const inline = t => vfMarcacaoInlineQuestVF(escapeHtml(t.replace(/\s+/g, ' ').trim()))
+    .replace(/(^|\s)(E repare:)/g, '$1<b>$2</b>'); // <b> e não <strong>: a cópia por toque tira os <strong> (rótulos tipo "Correto:")
+  const corpo = itens.map((it, i) => {
+    const espaco = i === 0 ? 8 : (it.tipo === 'item' && itens[i - 1].tipo === 'item' ? 4 : 10);
+    return it.tipo === 'item'
+      ? `<div class="enunciado-linha pq-ps-item" style="margin-top:${espaco}px">${inline(it.texto)}</div>`
+      : `<div class="enunciado-linha" style="margin-top:${espaco}px">${inline(it.texto)}</div>`;
+  }).join('');
+  return `<div class="pq-precisa-saber" style="margin-top:28px;padding:2px 0 2px 12px;border-left:3px solid #ddd"><div class="pq-ps-titulo" style="font-weight:600">O que precisa saber</div>${corpo}</div>`;
 }
 
 // detecta questões no formato "I. ... II. ... III. ..." dentro do
@@ -9538,8 +9607,7 @@ let vfCtxDesenhoExplicacaoVF = null;
 // as funções de histórico/desfazer/recortar continuam usando o principal
 // direto, já que a explicação nunca tem histórico próprio
 function vfCtxDesenhoAtivoAgoraVF(){
-  const modalExplicacao = document.getElementById('modal-explicacao-vf');
-  if(modalExplicacao && !modalExplicacao.classList.contains('hidden')) return vfCtxDesenhoExplicacaoVF;
+  if(vfModalExplicacaoAbertoVF()) return vfCtxDesenhoExplicacaoVF; // (v393) Flash ou Quest
   return vfCtxDesenho;
 }
 let vfCanvasTracoTemp = null; // canvas à parte só durante um traço de destaque, funde no final
@@ -9679,7 +9747,7 @@ function vfAlgumModalAbertoVF(){
   // precisa deixar a caneta desenhar em cima dele (pedido explícito do
   // Carlos, pra poder escrever sobre a explicação), diferente de todos
   // os outros modais/popups, que continuam bloqueando normalmente
-  if(document.querySelector('.modal-overlay:not(.hidden):not(#modal-explicacao-vf)')) return true;
+  if(document.querySelector('.modal-overlay:not(.hidden):not(#modal-explicacao-vf):not(#modal-explicacao-questao)')) return true; // (v393) a explicação do Quest também deixa desenhar
   const paginaProgresso = document.getElementById('pagina-progresso-vf');
   if(paginaProgresso && !paginaProgresso.classList.contains('hidden')) return true;
   const paginaFavoritos = document.getElementById('pagina-favoritos-vf');
@@ -10268,7 +10336,11 @@ document.addEventListener('touchstart', (e) => {
       if(typeof pressMoveu !== 'undefined') pressMoveu = true; // o touchend do botão não seleciona
     }
   }
-  const botaoIcone = (papelDeAlternativaVF || (noCardDeNotaVF && !controleDoCardVF))
+  // (v393) explicação do Quest (o "?" da questão): o conteúdo tem onclick
+  // (toque copia a linha), mas pra caneta é papel - desenha na hora, como na
+  // explicação do Flash. Só os controles de verdade continuam sendo clique
+  const papelExplicacaoQuestVF = !!e.target.closest('#conteudo-explicacao-questao') && !e.target.closest('button, .vf-nota-clicavel, [data-identificador-anotacao]');
+  const botaoIcone = (papelDeAlternativaVF || papelExplicacaoQuestVF || (noCardDeNotaVF && !controleDoCardVF))
     ? null
     : (itemMenu || e.target.closest('button, [onclick], [data-identificador-anotacao]'));
   if(botaoIcone){
@@ -10299,7 +10371,7 @@ document.addEventListener('touchstart', (e) => {
     return;
   }
   if(!vfCtxDesenhoAtivoAgoraVF()){
-    const modalExplicacaoAberto = !document.getElementById('modal-explicacao-vf').classList.contains('hidden');
+    const modalExplicacaoAberto = vfModalExplicacaoAbertoVF(); // (v393) Flash ou Quest
     if(!modalExplicacaoAberto) inicializarCanvasDesenhoVF();
   }
   if(!vfCtxDesenhoAtivoAgoraVF()) return;
@@ -10445,7 +10517,7 @@ document.addEventListener('touchmove', (e) => {
         // partir do ponto onde o dedo/caneta tocou primeiro, não de onde
         // está agora (senão nasceria um pedacinho de traço faltando)
         if(!vfCtxDesenhoAtivoAgoraVF()){
-          const modalExplicacaoAberto = !document.getElementById('modal-explicacao-vf').classList.contains('hidden');
+          const modalExplicacaoAberto = vfModalExplicacaoAbertoVF(); // (v393) Flash ou Quest
           if(!modalExplicacaoAberto) inicializarCanvasDesenhoVF();
         }
         if(vfCtxDesenhoAtivoAgoraVF()){
@@ -11001,7 +11073,7 @@ function vfFinalizarTracoDesenho(e){
   // nunca mexe no canvas principal nem salva histórico nesse caso, já
   // que a explicação não tem histórico/desfazer próprio)
   if(vfCanvasTracoTemp){
-    const modalExplicacaoAberto = !document.getElementById('modal-explicacao-vf').classList.contains('hidden');
+    const modalExplicacaoAberto = vfModalExplicacaoAbertoVF(); // (v393) Flash ou Quest
     const ctxDestino = vfCtxDesenhoAtivoAgoraVF();
     ctxDestino.globalCompositeOperation = 'multiply';
     ctxDestino.globalAlpha = vfOpacidadeDestaqueAtual;
@@ -11053,8 +11125,12 @@ const VF_LIMITE_HISTORICO = 20;
 // pra rotear pro conjunto certo de variáveis/canvas em todas as funções
 // de histórico (salvar, restaurar, desfazer, refazer, atualizar botões)
 function vfModalExplicacaoAbertoVF(){
-  const modalExplicacao = document.getElementById('modal-explicacao-vf');
-  return !!(modalExplicacao && !modalExplicacao.classList.contains('hidden'));
+  // (v393) vale a explicação do Flash e a do Quest (o "?" da questão): nas
+  // duas a caneta desenha por cima, num canvas temporário que some ao fechar
+  return ['modal-explicacao-vf', 'modal-explicacao-questao'].some(id => {
+    const m = document.getElementById(id);
+    return !!(m && !m.classList.contains('hidden'));
+  });
 }
 
 // ---- histórico de desenho por REGIÃO (desfazer/refazer) ----
@@ -28223,7 +28299,17 @@ async function confirmarRespostaCaderno(){
   const q = questoesCaderno[indiceQuestaoAtual];
   await responderQuestao(q.id, alternativaSelecionadaAtual);
   alternativaSelecionadaAtual = null;
-  alternativasRiscadasAtual = new Set();
+  // (v393) os riscos ficam depois de responder (a tela já mostrava, mas o
+  // conjunto era zerado por trás); um toque desrisca - vfDesriscarRespondidaQuestVF.
+  // Trocar de questão continua limpando, como sempre
+}
+// (v393) toque numa alternativa riscada, já respondida: tira o risco. Não age
+// se esse toque foi o fim de um "segurar pra editar" (o campo de edição abriu)
+function vfDesriscarRespondidaQuestVF(letra){
+  if(document.getElementById('quest-textarea-alt-' + letra)) return;
+  if(!alternativasRiscadasAtual.has(letra)) return;
+  alternativasRiscadasAtual.delete(letra);
+  renderizarQuestaoAtual();
 }
 
 async function abrirInfoQuestao(questaoId){
@@ -28290,7 +28376,18 @@ function renderizarQuestaoAtual(){
           estilo = 'background:#E6F1FB;border-color:#202A45;color:#202A45';
         }
         const handlers = (jaRespondida || excluida) ? '' : `onmousedown="iniciarPressionarAlternativa('${alt.letra}')" onmouseup="finalizarPressionarAlternativa('${alt.letra}', false)" onmouseleave="cancelarPressionarAlternativa()" ontouchstart="iniciarPressionarAlternativa('${alt.letra}', event)" ontouchend="finalizarPressionarAlternativa('${alt.letra}', true)" ontouchmove="moverDurantePressionar(event)" ontouchcancel="cancelarPressionarAlternativa()"`;
-        const botaoBtn = `<button class="banco-alt-btn" style="width:100%;${estilo}${reservarEspacoNaAlternativa?';padding-right:38px':''}" ${(jaRespondida||excluida)?'disabled':''} ${handlers}><span style="display:flex;gap:8px;align-items:flex-start;text-align:left"><span style="flex-shrink:0">${alt.letra})</span> <span style="flex:1;min-width:0${riscada?';text-decoration:line-through':''}">${alt.texto}</span></span></button>`;
+        // (v393) depois de responder, a riscada continua riscada e um toque nela desrisca
+        const desriscarRespondida = jaRespondida && !excluida && riscada;
+        const botaoBtnNormal = `<button class="banco-alt-btn" style="width:100%;${estilo}${reservarEspacoNaAlternativa?';padding-right:38px':''}" ${((jaRespondida||excluida) && !desriscarRespondida)?'disabled':''} ${desriscarRespondida ? `onclick="vfDesriscarRespondidaQuestVF('${alt.letra}')"` : handlers}><span style="display:flex;gap:8px;align-items:flex-start;text-align:left"><span style="flex-shrink:0">${alt.letra})</span> <span style="flex:1;min-width:0${riscada?';text-decoration:line-through':''}">${alt.texto}</span></span></button>`;
+        // (v392) respondida, pro Carlos: a alternativa deixa de ser um <button>
+        // desabilitado (botão desabilitado engole o toque, e textarea dentro de
+        // botão não edita) e vira um bloco com a mesma cara - segurar em cima do
+        // texto edita ali mesmo, solta e salva, igual ao enunciado. Antes de
+        // responder continua sendo o botão de escolher, como sempre
+        const editavelRespondida = jaRespondida && !excluida && souCarlos();
+        const botaoBtn = editavelRespondida
+          ? `<div class="banco-alt-btn banco-alt-respondida" data-editavel-vf="1" style="display:block;box-sizing:border-box;cursor:default;opacity:0.9;width:100%;${estilo}${reservarEspacoNaAlternativa?';padding-right:38px':''}" ontouchstart="vfIniciarPressionarAlternativaQuestVF(event,'${alt.letra}')" ontouchend="vfSoltarPressionarAlternativaQuestVF()" ontouchmove="vfCancelarPressionarAlternativaQuestVFSilencioso(event)" onmousedown="vfIniciarPressionarAlternativaQuestVF(event,'${alt.letra}')" onmouseup="vfSoltarPressionarAlternativaQuestVF()" onmouseleave="vfCancelarPressionarAlternativaQuestVFSilencioso()"${riscada ? ` onclick="vfDesriscarRespondidaQuestVF('${alt.letra}')"` : ''}><span style="display:flex;gap:8px;align-items:flex-start;text-align:left"><span style="flex-shrink:0">${alt.letra})</span> <span id="quest-alt-atual-${alt.letra}" style="flex:1;min-width:0${riscada?';text-decoration:line-through':''}">${alt.texto}</span></span></div>`
+          : botaoBtnNormal;
         // botão de salvar fica FORA do <button> da alternativa de propósito —
         // um botão nativo desabilitado bloqueia clique em qualquer coisa
         // dentro dele, mesmo em elementos filhos com seu próprio onclick
@@ -28572,10 +28669,16 @@ function gerarExplicacao(questaoId){
   alert('Geração de explicação via busca na web: a implementar numa próxima função serverless.');
 }
 
+// (v393) fecha a explicação do Quest e descarta o que foi riscado por cima
+function vfFecharModalExplicacaoQuestVF(){
+  if(typeof vfDesenhandoAgora !== 'undefined' && vfDesenhandoAgora) vfFinalizarTracoDesenho();
+  fecharModal('modal-explicacao-questao');
+  vfFecharCanvasExplicacaoVF();
+}
 function abrirExplicacaoQuestao(questaoId){
   const q = questoesCaderno.find(x=>x.id===questaoId);
   const el = document.getElementById('conteudo-explicacao-questao');
-  if(!q){ el.innerHTML = ''; abrirModal('modal-explicacao-questao'); return; }
+  if(!q){ el.innerHTML = ''; abrirModal('modal-explicacao-questao'); vfAbrirCanvasExplicacaoVF(); return; }
 
   if(q.explicacao_origem === 'fonte_original'){
     el.innerHTML = `<div style="margin:0;line-height:1.4;color:#111">${formatarEnunciado(q.explicacao)}</div>`;
@@ -28585,6 +28688,7 @@ function abrirExplicacaoQuestao(questaoId){
     el.innerHTML = `<p style="margin:0 0 14px 0;color:#666">Ainda não geramos uma explicação pra essa questão.</p><button class="btn-primario" onclick="gerarExplicacao('${questaoId}')">Gerar explicação (busca na web)</button>`;
   }
   abrirModal('modal-explicacao-questao');
+  vfAbrirCanvasExplicacaoVF(); // (v393) a caneta risca por cima, igual à explicação do Flash
 }
 
 let questaoParaExcluir = null;
