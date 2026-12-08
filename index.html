@@ -3625,7 +3625,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-08-395';
+const VERSAO_APP = '2026-12-08-396';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -4015,7 +4015,15 @@ function vfMontarBlocoPrecisaSaberVF(bloco){
       const p = pedaco.trim();
       if(!p) return;
       if(/^[-•]\s+/.test(p)){ fechar(); atual = {tipo: 'item', texto: p.replace(/^[-•]\s+/, '')}; return; }
-      const continua = atual && i === 0 && (temPar || (atual.tipo === 'item' && /^[a-zà-ÿ0-9(]/.test(p)));
+      // (v396) sem \par (PDF gerado antes da convenção), a linha também
+      // continua o parágrafo/item anterior quando ele ainda não terminou a
+      // frase (não acaba em . : ; ! ?) ou quando ela começa em minúscula -
+      // é só a quebra de linha do PDF ("...a ficha de uma companhia" /
+      // "mostra de que lado ela está.")
+      const fraseAberta = atual && !/[.!?:;]["”'’)\]]?$/.test(atual.texto.trim());
+      // (item de lista: só a regra da minúscula - item que termina em ")"
+      // seguido de parágrafo novo não pode engolir o parágrafo)
+      const continua = atual && i === 0 && (temPar || /^[a-zà-ÿ0-9(]/.test(p) || (atual.tipo === 'par' && fraseAberta));
       if(continua){ atual.texto += ' ' + p; return; }
       fechar();
       atual = {tipo: 'par', texto: p};
