@@ -3657,7 +3657,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-09-399';
+const VERSAO_APP = '2026-12-09-400';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -25706,6 +25706,7 @@ function vfFecharModalExplicacaoVF(){
 }
 
 function abrirExplicacaoVF(questaoVfId){
+  vfDevolverCanvasExplicacaoVF(); // (v400) no Flash o canvas fica no lugar de sempre (fixo)
   vfQuestaoIdExplicacaoAtual = questaoVfId;
   const entrada = estadoVF.historico.find(h => h.item.id === questaoVfId);
   const el = document.getElementById('conteudo-explicacao-vf');
@@ -28916,11 +28917,37 @@ function vfFecharModalExplicacaoQuestVF(){
   if(typeof vfDesenhandoAgora !== 'undefined' && vfDesenhandoAgora) vfFinalizarTracoDesenho();
   fecharModal('modal-explicacao-questao');
   vfFecharCanvasExplicacaoVF();
+  vfDevolverCanvasExplicacaoVF(); // (v400)
+}
+// (v400) o risco tem que rolar junto com o texto da explicação do Quest: o
+// canvas temporário (que no Flash fica fixo cobrindo a tela) entra DENTRO da
+// área que rola, do tamanho do conteúdo inteiro - igual ao canvas da
+// questão, que mora dentro de #content. Ao fechar, volta pro lugar de sempre
+let vfCanvasExplicacaoEstiloOriginalVF = null;
+function vfColocarCanvasExplicacaoNoConteudoQuestVF(){
+  const canvas = document.getElementById('vf-canvas-desenho-explicacao');
+  const area = document.getElementById('conteudo-explicacao-questao');
+  if(!canvas || !area) return;
+  if(vfCanvasExplicacaoEstiloOriginalVF === null) vfCanvasExplicacaoEstiloOriginalVF = canvas.getAttribute('style') || '';
+  area.style.position = 'relative';
+  area.appendChild(canvas);
+  canvas.style.cssText = 'display:none;position:absolute;top:0;left:0;width:100%;height:0;z-index:5;pointer-events:none;touch-action:none';
+  // mede o conteúdo com o canvas ainda sem altura (senão ele conta a si mesmo);
+  // teto de 4 telas, mesmo cuidado de memória do canvas da questão
+  const altura = Math.min(Math.max(area.scrollHeight, area.clientHeight), window.innerHeight * 4);
+  canvas.style.height = altura + 'px';
+}
+function vfDevolverCanvasExplicacaoVF(){
+  const canvas = document.getElementById('vf-canvas-desenho-explicacao');
+  if(!canvas || vfCanvasExplicacaoEstiloOriginalVF === null || canvas.parentElement === document.body) return;
+  document.body.appendChild(canvas);
+  canvas.setAttribute('style', vfCanvasExplicacaoEstiloOriginalVF);
 }
 function abrirExplicacaoQuestao(questaoId){
+  vfDevolverCanvasExplicacaoVF(); // (v400) antes de trocar o conteúdo: o innerHTML abaixo apagaria o canvas junto
   const q = questoesCaderno.find(x=>x.id===questaoId);
   const el = document.getElementById('conteudo-explicacao-questao');
-  if(!q){ el.innerHTML = ''; abrirModal('modal-explicacao-questao'); vfAbrirCanvasExplicacaoVF(); return; }
+  if(!q){ el.innerHTML = ''; abrirModal('modal-explicacao-questao'); vfColocarCanvasExplicacaoNoConteudoQuestVF(); vfAbrirCanvasExplicacaoVF(); return; }
 
   if(q.explicacao_origem === 'fonte_original'){
     el.innerHTML = `<div style="margin:0;line-height:1.4;color:#111">${formatarEnunciado(q.explicacao)}</div>`;
@@ -28930,6 +28957,8 @@ function abrirExplicacaoQuestao(questaoId){
     el.innerHTML = `<p style="margin:0 0 14px 0;color:#666">Ainda não geramos uma explicação pra essa questão.</p><button class="btn-primario" onclick="gerarExplicacao('${questaoId}')">Gerar explicação (busca na web)</button>`;
   }
   abrirModal('modal-explicacao-questao');
+  el.scrollTop = 0;
+  vfColocarCanvasExplicacaoNoConteudoQuestVF(); // (v400) dentro da área que rola: o risco acompanha o texto
   vfAbrirCanvasExplicacaoVF(); // (v393) a caneta risca por cima, igual à explicação do Flash
 }
 
