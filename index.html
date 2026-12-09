@@ -3657,7 +3657,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-09-400';
+const VERSAO_APP = '2026-12-09-401';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -30499,7 +30499,10 @@ function mesclarSubscritosQuebrados(texto){
   // "∆ VP" que deveria ser "∆VP", ou "√ (AM)" que deveria ser "√(AM)"
   // e também espaço ANTES do símbolo, tipo "V/ √(gl)" que deveria ser "V/√(gl)"
   const semEspacoSobrando = texto
-    .replace(/([A-Za-zαβγδεζηθικλμνξοπρστυφχψωĀ-ſḀ-ỿ])\s+(['′])/g, '$1$2')
+    // (v401) só junta quando o apóstrofo NÃO abre uma citação: depois dele não
+    // pode vir letra. Antes, "repete 'mais leme'" virava "repete'mais leme'"
+    // (no upload e ao salvar uma edição) - o ' de abertura grudava na palavra
+    .replace(/([A-Za-zαβγδεζηθικλμνξοπρστυφχψωĀ-ſḀ-ỿ])\s+(['′])(?![A-Za-zÀ-ÿ])/g, '$1$2')
     .replace(/([∆√])\s+(?=[A-Za-zΑ-Ωα-ω(])/g, '$1')
     .replace(/\/\s+(?=[∆√])/g, '/')
     .replace(/\( +/g, '(');
