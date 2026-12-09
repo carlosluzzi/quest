@@ -3658,7 +3658,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-09-403';
+const VERSAO_APP = '2026-12-09-404';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -19158,9 +19158,10 @@ function vfMarcarToqueCanetaExplicacaoQuestVF(evento){
 // aplicada em vfCopiarComProtecaoDuploToqueVF
 function vfCliqueNaExplicacaoQuestVF(evento){
   if(vfUltimoToqueExplicacaoQuestFoiCanetaVF) return;
-  // (v402) toque no título "O que precisa saber" copia o bloco inteiro
-  const tituloPS = evento.target.closest('.pq-ps-titulo');
-  if(tituloPS){ vfCopiarBlocoPrecisaSaberVF(tituloPS.closest('.pq-precisa-saber')); return; }
+  // (v404) toque em QUALQUER ponto do bloco "O que precisa saber" (título,
+  // parágrafo ou item) copia o bloco inteiro - na v402 era só o título
+  const blocoPS = evento.target.closest('.pq-precisa-saber');
+  if(blocoPS){ vfCopiarBlocoPrecisaSaberVF(blocoPS); return; }
   const linha = evento.target.closest('.linha-numerada, .enunciado-linha');
   if(linha) vfCopiarLinhaExplicacaoQuestVF(linha);
 }
