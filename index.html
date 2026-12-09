@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+ <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
@@ -3658,7 +3658,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-09-404';
+const VERSAO_APP = '2026-12-09-406';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -19158,10 +19158,11 @@ function vfMarcarToqueCanetaExplicacaoQuestVF(evento){
 // aplicada em vfCopiarComProtecaoDuploToqueVF
 function vfCliqueNaExplicacaoQuestVF(evento){
   if(vfUltimoToqueExplicacaoQuestFoiCanetaVF) return;
-  // (v404) toque em QUALQUER ponto do bloco "O que precisa saber" (título,
-  // parágrafo ou item) copia o bloco inteiro - na v402 era só o título
-  const blocoPS = evento.target.closest('.pq-precisa-saber');
-  if(blocoPS){ vfCopiarBlocoPrecisaSaberVF(blocoPS); return; }
+  // (v402/v405) toque no título "O que precisa saber" copia o bloco
+  // inteiro; parágrafo ou item copia só ele (a v404, bloco todo em qualquer
+  // toque, foi desfeita a pedido do Carlos)
+  const tituloPS = evento.target.closest('.pq-ps-titulo');
+  if(tituloPS){ vfCopiarBlocoPrecisaSaberVF(tituloPS.closest('.pq-precisa-saber')); return; }
   const linha = evento.target.closest('.linha-numerada, .enunciado-linha');
   if(linha) vfCopiarLinhaExplicacaoQuestVF(linha);
 }
@@ -28421,6 +28422,7 @@ function vfIgualarMarcadoresRomanosQuestVF(){
   if(maior > 0) marcadores.forEach(m => { m.style.minWidth = (maior / fonte).toFixed(3) + 'em'; });
 }
 function renderizarQuestaoAtual(){
+  pqLigarRealtimeQuestVF(); // (v406)
   renderizarPillsCaderno();
   const q = questoesCaderno[indiceQuestaoAtual];
   if(!q){ document.getElementById('questao-atual').innerHTML = '<p>Fim do caderno.</p>'; return; }
@@ -28973,6 +28975,7 @@ function vfDevolverCanvasExplicacaoVF(){
   canvas.setAttribute('style', vfCanvasExplicacaoEstiloOriginalVF);
 }
 function abrirExplicacaoQuestao(questaoId){
+  questaoIdExplicacaoQuestAbertaVF = questaoId; // (v406) a correção em tempo real refaz a explicação aberta
   vfDevolverCanvasExplicacaoVF(); // (v400) antes de trocar o conteúdo: o innerHTML abaixo apagaria o canvas junto
   const q = questoesCaderno.find(x=>x.id===questaoId);
   const el = document.getElementById('conteudo-explicacao-questao');
@@ -28990,6 +28993,92 @@ function abrirExplicacaoQuestao(questaoId){
   vfColocarCanvasExplicacaoNoConteudoQuestVF(); // (v400) dentro da área que rola: o risco acompanha o texto
   vfAbrirCanvasExplicacaoVF(); // (v393) a caneta risca por cima, igual à explicação do Flash
 }
+
+// ---- (v406) correções em tempo real nas questões do Quest ----
+// Mesmo esquema do Flash (vfLigarRealtimeQuestoesVF): o app fica OUVINDO
+// UPDATE em questoes (tabela na publicação supabase_realtime). Questão
+// corrigida em outro lugar (outro chat no Mac, Supabase, outro aparelho)
+// muda na tela do caderno na hora, com o aviso "Questão atualizada".
+// Se ela estiver sendo editada, com o dedo/caneta riscando ou com um modal
+// aberto, o redesenho espera liberar. Campo que veio sem valor no aviso
+// (texto longo que não mudou não vem) fica como está
+let pqCanalRealtimeQuestVF = null;
+let questaoIdExplicacaoQuestAbertaVF = null;
+const PQ_CAMPOS_REALTIME_QUEST = ['enunciado', 'alternativas', 'gabarito', 'explicacao', 'explicacao_origem', 'capitulo', 'tipo_questao', 'modulo_pscpp', 'bibliografia_id', 'anulada', 'dificuldade', 'inconsistente', 'genero', 'atualizado_em'];
+function pqLigarRealtimeQuestVF(){
+  if(pqCanalRealtimeQuestVF || typeof sb === 'undefined' || !sb || typeof sb.channel !== 'function') return;
+  try{
+    pqCanalRealtimeQuestVF = sb.channel('questoes-quest-correcoes')
+      .on('postgres_changes', {event: 'UPDATE', schema: 'public', table: 'questoes'}, (payload) => {
+        if(payload && payload.new) pqAplicarAtualizacaoQuestVF(payload.new);
+      })
+      .subscribe();
+  }catch(e){ console.warn('realtime questoes indisponível:', e); pqCanalRealtimeQuestVF = null; }
+}
+function pqAplicarAtualizacaoQuestVF(nova){
+  if(!nova || !nova.id || !Array.isArray(questoesCaderno)) return;
+  const idx = questoesCaderno.findIndex(x => x && x.id === nova.id);
+  if(idx === -1) return;
+  const q = questoesCaderno[idx];
+  const campos = {};
+  let mudouVisivel = false, mudouExplicacao = false;
+  PQ_CAMPOS_REALTIME_QUEST.forEach(c => {
+    if(nova[c] === undefined || nova[c] === q[c]) return;
+    campos[c] = nova[c];
+    if(c === 'explicacao' || c === 'explicacao_origem') mudouExplicacao = true;
+    else if(c !== 'atualizado_em') mudouVisivel = true;
+  });
+  if(!Object.keys(campos).length) return;
+  questoesCaderno[idx] = {...q, ...campos};
+  if(!mudouVisivel && !mudouExplicacao) return; // eco da própria gravação (só atualizado_em mudou)
+  const naTela = idx === indiceQuestaoAtual && !!document.getElementById('questao-atual')?.offsetParent;
+  // explicação aberta dessa questão: refaz na hora, no mesmo ponto da rolagem
+  const modalExp = document.getElementById('modal-explicacao-questao');
+  const expAberta = modalExp && !modalExp.classList.contains('hidden') && questaoIdExplicacaoQuestAbertaVF === nova.id;
+  if(mudouExplicacao && expAberta){
+    const el = document.getElementById('conteudo-explicacao-questao');
+    const rolagem = el ? el.scrollTop : 0;
+    try{ abrirExplicacaoQuestao(nova.id); if(el) el.scrollTop = rolagem; }catch(e){}
+    if(!mudouVisivel){ vfMostrarToastLeveVF('Questão atualizada'); return; }
+  }
+  if(!naTela){ if(mudouExplicacao && !expAberta && idx === indiceQuestaoAtual) vfMostrarToastLeveVF('Questão atualizada'); return; }
+  if(!mudouVisivel){ vfMostrarToastLeveVF('Questão atualizada'); return; } // só a explicação mudou: o "?" já abre a nova
+  pqRedesenhoPendenteQuestVF = true;
+  pqTentarRedesenhoQuestVF();
+}
+let pqRedesenhoPendenteQuestVF = false;
+let pqTimerRedesenhoQuestVF = null;
+function pqQuestBloqueadaVF(){
+  if(vfDesenhandoAgora) return true;
+  if(document.querySelector('#questao-atual [data-editando="1"]')) return true; // editando enunciado/alternativa: não apaga o que está sendo digitado
+  if(document.querySelector('.modal-overlay:not(.hidden)')) return true;
+  return false;
+}
+function pqTentarRedesenhoQuestVF(){
+  if(!pqRedesenhoPendenteQuestVF) return;
+  if(!pqQuestBloqueadaVF()){
+    pqRedesenhoPendenteQuestVF = false;
+    clearInterval(pqTimerRedesenhoQuestVF); pqTimerRedesenhoQuestVF = null;
+    try{
+      const roladores = [document.getElementById('content'), document.scrollingElement].filter(Boolean);
+      const ys = roladores.map(r => r.scrollTop);
+      renderizarQuestaoAtual();
+      roladores.forEach((r, i) => { r.scrollTop = ys[i]; }); // continua no mesmo ponto da tela
+      vfMostrarToastLeveVF('Questão atualizada');
+    }catch(e){ console.warn('redesenho da questão:', e); }
+    return;
+  }
+  if(!pqTimerRedesenhoQuestVF) pqTimerRedesenhoQuestVF = setInterval(pqTentarRedesenhoQuestVF, 400);
+}
+// voltou do segundo plano com o canal caído (iPad bloqueado, rede trocada): reassina
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState !== 'visible' || !pqCanalRealtimeQuestVF) return;
+  const estado = pqCanalRealtimeQuestVF.state;
+  if(estado === 'joined' || estado === 'joining') return;
+  try{ sb.removeChannel(pqCanalRealtimeQuestVF); }catch(e){}
+  pqCanalRealtimeQuestVF = null;
+  pqLigarRealtimeQuestVF();
+});
 
 let questaoParaExcluir = null;
 
