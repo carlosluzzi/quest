@@ -1692,6 +1692,38 @@ html[data-tema="escuro"] .bq-chip.pp-grad.pp-p-medio{color:var(--pp-mapa-txt-for
 .bq-chip.pp-chip .pp-chip-ac{display:inline-flex;align-items:center;justify-content:center;gap:2px;font-size:var(--fs-a);font-weight:600;line-height:1.15;opacity:.9;font-variant-numeric:tabular-nums}
 .bq-chip.pp-chip .pp-ico{width:.85em;height:.85em;flex-shrink:0;opacity:.8}
 .bq-chip.pp-chip .pp-chip-ac .pp-ico{width:.9em;height:.9em}
+
+/* (v399) caixinha flutuante do comentário da avaliação (Quest) */
+.aval-balao{position:fixed;z-index:350;width:320px;max-width:calc(100vw - 16px);background:#fff;border:0.5px solid #e2e0da;border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,0.22);font-size:var(--fs-d);color:#111;box-sizing:border-box}
+.aval-balao-cabeca{display:flex;align-items:center;gap:8px;padding:10px 8px 8px 12px;cursor:move;touch-action:none;-webkit-user-select:none;user-select:none;color:var(--aval-cor)}
+.aval-balao-icone{display:flex;flex-shrink:0}
+.aval-balao-titulo{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.aval-balao-x{width:32px;height:32px;flex-shrink:0;border:none;background:none;color:#888;display:flex;align-items:center;justify-content:center;border-radius:8px;cursor:pointer;padding:0}
+.aval-balao-corpo{padding:0 12px 12px}
+.aval-balao-corpo textarea{width:100%;box-sizing:border-box;border:1px solid #D8D5CC;border-radius:10px;padding:8px 10px;font:inherit;font-size:var(--fs-d);resize:none;background:#fff;color:#111}
+.aval-balao-provisorio{color:#999;font-size:var(--fs-c);min-height:0;margin-top:4px;line-height:1.35}
+.aval-balao-provisorio:empty{display:none}
+.aval-balao-aviso{display:none;color:#A32D2D;font-size:var(--fs-c);margin-top:6px;line-height:1.35}
+.aval-balao-botoes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.aval-balao-botoes button{height:40px;border-radius:9px;font:inherit;font-size:var(--fs-d);font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
+.aval-balao-mic{border:1px solid #D8D5CC;background:#fff;color:#111}
+.aval-balao.ouvindo .aval-balao-mic{border-color:var(--aval-cor);color:var(--aval-cor);background:#FBF7F2}
+.aval-balao-salvar{border:0;background:var(--aval-cor);color:#fff}
+/* ondinhas de "captando som": aparecem enquanto o microfone está ligado e mexem mais quando há fala */
+.aval-balao-ondas{display:none;align-items:center;gap:2px;height:18px;flex-shrink:0}
+.aval-balao.ouvindo .aval-balao-ondas{display:flex}
+.aval-balao-ondas i{display:block;width:3px;height:5px;border-radius:2px;background:var(--aval-cor);animation:aval-onda 1.1s ease-in-out infinite}
+.aval-balao-ondas i:nth-child(2){animation-delay:.15s}.aval-balao-ondas i:nth-child(3){animation-delay:.3s}.aval-balao-ondas i:nth-child(4){animation-delay:.45s}.aval-balao-ondas i:nth-child(5){animation-delay:.6s}
+.aval-balao.falando .aval-balao-ondas i{animation-duration:.45s}
+@keyframes aval-onda{0%,100%{height:4px;opacity:.55}50%{height:16px;opacity:1}}
+.aval-balao.falando .aval-balao-ondas i:nth-child(odd){animation-name:aval-onda-forte}
+@keyframes aval-onda-forte{0%,100%{height:6px}50%{height:18px}}
+/* recolhida: vira um botãozinho (ícone + ondinhas), toque reabre, arrasta pra qualquer canto */
+.aval-balao.recolhido{width:auto;border-radius:22px;cursor:move;touch-action:none}
+.aval-balao.recolhido .aval-balao-corpo,.aval-balao.recolhido .aval-balao-titulo,.aval-balao.recolhido .aval-balao-x{display:none}
+.aval-balao.recolhido .aval-balao-cabeca{padding:10px 14px}
+html[data-tema="escuro"] .aval-balao{background:#1A1A19 !important;border-color:#2C2C2A !important;color:#EDEAE3 !important}
+html[data-tema="escuro"] .aval-balao-corpo textarea,html[data-tema="escuro"] .aval-balao-mic{background:#0F0F0E !important;color:#EDEAE3 !important;border-color:#2C2C2A !important}
 </style>
 <script>
 /* ============================================================
@@ -3625,7 +3657,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-08-397';
+const VERSAO_APP = '2026-12-09-399';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -10169,7 +10201,7 @@ document.addEventListener('touchstart', (e) => {
   const t = e.changedTouches && e.changedTouches[0];
   if(!t) return;
   if(t.touchType === 'stylus'){ vfUltimaAtividadeCanetaMs = Date.now(); return; }
-  const naBarra = e.target.closest?.('#vf-barra-fixa, #vf-barra-desenho, #vf-painel-caneta, #vf-painel-borracha, #vf-painel-destaque');
+  const naBarra = e.target.closest?.('#vf-barra-fixa, #aval-quest-balao, #vf-barra-desenho, #vf-painel-caneta, #vf-painel-borracha, #vf-painel-destaque');
   if(!naBarra) return;
   const raio = Math.max(t.radiusX || 0, t.radiusY || 0);
   const desdeCaneta = Date.now() - vfUltimaAtividadeCanetaMs;
@@ -10275,6 +10307,7 @@ document.addEventListener('touchstart', (e) => {
   if(!vfEhToqueDeCaneta(touch)) return; // só a caneta desenha
   if(vfTocouNaBarra(e.target)) return; // deixa o toque chegar no botão normalmente
   if(e.target.closest('.vf-btn-resposta')) return; // idem pros botões Verdadeiro/Falso - nunca viram início de traço
+  if(e.target.closest('#aval-quest-balao')) return; // (v399) caixinha do comentário da avaliação: escrever/arrastar, nunca traço
   if(e.target.closest('#vf-sessao-balao')) return; // balão da sessão (arrastar, Pausar, Finalizar, fechar) - nunca vira início de traço, tem seu próprio sistema de arrasto/clique
   if(e.target.closest('#vf-painel-inconsistencia')) return; // painel da inconsistência da fonte - idem
   if(e.target.closest('#vf-balao-explicacao')) return; // balão de explicação/anotação (\nota{}{} e anotações de célula) - não é um modal padrão, riscar em cima dele não pode vazar pro canvas por baixo
@@ -28345,6 +28378,18 @@ async function abrirInfoQuestao(questaoId){
   if(usuarioAtual?.is_admin && q.lote_upload_id) texto += `\n\nLote: ${q.lote_upload_id}`;
   document.getElementById('texto-info-questao').innerHTML = escapeHtml(texto).replace(/\n/g, '<br>');
 }
+// (v398) afirmativas I., II., III., IV., V. no enunciado: todos os marcadores
+// com a largura do mais largo, pra o texto de cada uma começar na mesma
+// coluna (como o texto das alternativas a) b) c)). Medido depois de
+// desenhar e guardado em em, pra acompanhar o tamanho de fonte
+function vfIgualarMarcadoresRomanosQuestVF(){
+  const marcadores = [...document.querySelectorAll('#quest-enunciado-atual .vf-numeral-item-nao-marcavel')];
+  if(marcadores.length < 2) return;
+  marcadores.forEach(m => { m.style.minWidth = ''; });
+  const maior = Math.max(...marcadores.map(m => m.getBoundingClientRect().width));
+  const fonte = parseFloat(getComputedStyle(marcadores[0]).fontSize) || 16;
+  if(maior > 0) marcadores.forEach(m => { m.style.minWidth = (maior / fonte).toFixed(3) + 'em'; });
+}
 function renderizarQuestaoAtual(){
   renderizarPillsCaderno();
   const q = questoesCaderno[indiceQuestaoAtual];
@@ -28495,6 +28540,7 @@ function renderizarQuestaoAtual(){
       </button>
     </div>` : ''}`;
   document.getElementById('questao-atual').innerHTML = html;
+  vfIgualarMarcadoresRomanosQuestVF(); // (v398)
   if(cadernoAtual && q) vfAplicarMarcacoesDoCacheVF('quest', cadernoAtual.id, q.id);
 }
 
@@ -28597,34 +28643,220 @@ async function salvarAvaliacaoQuest(qid, voto, comentario){
     alert('Não consegui gravar a avaliação: ' + r.error.message);
   }
 }
+// (v399) comentário da avaliação numa CAIXINHA FLUTUANTE, em vez da janela
+// grande no meio da tela: dá pra ler a questão, riscar e falar ao mesmo
+// tempo. Arrasta pela barra de cima, recolhe num botãozinho (e reabre no
+// toque), lembra onde ficou. Microfone = ditado do próprio Safari
+// (webkitSpeechRecognition, pt-BR); onde ele não existir (app instalado na
+// tela inicial costuma não ter), o botão avisa e fica o teclado do app
+const AVAL_BALAO_POS_CHAVE = 'pq_aval_balao_pos';
+let avalBalaoEstado = null; // {qid, voto, recolhido, reconhecimento, ouvindo, querOuvir}
+const AVAL_SVG_MIC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg>';
+function avalBalaoSuportaDitado(){ return !!(window.SpeechRecognition || window.webkitSpeechRecognition); }
 function abrirComentarioAvaliacaoQuest(qid, voto){
   fecharComentarioAvaliacaoQuest();
   const atual = avaliacoesQuest[qid];
   const texto = (atual && atual.voto === voto) ? (atual.comentario || '') : '';
   const cor = voto === 1 ? '#3B6D11' : '#A32D2D';
-  const fundo = document.createElement('div');
-  fundo.id = 'avalQuestModal';
-  fundo.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;padding:16px';
-  fundo.innerHTML = `<div style="background:#fff;border-radius:14px;padding:18px;width:min(520px,100%);box-shadow:0 10px 40px rgba(0,0,0,.25)">
-    <div style="display:flex;align-items:center;gap:8px;font-weight:700;color:${cor};margin-bottom:10px">${voto === 1 ? AVAL_SVG_BOA : AVAL_SVG_RUIM}<span>${voto === 1 ? 'Questão boa: o que você gostou?' : 'Questão ruim: o que não gostou?'}</span></div>
-    <textarea id="avalQuestTexto" rows="5" style="width:100%;box-sizing:border-box;border:1px solid #D8D5CC;border-radius:10px;padding:10px;font:inherit;font-size:16px;resize:vertical"></textarea>
-    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
-      <button id="avalQuestCancelar" style="padding:9px 16px;border-radius:9px;border:1px solid #D8D5CC;background:#fff;font:inherit;cursor:pointer">Cancelar</button>
-      <button id="avalQuestSalvar" style="padding:9px 16px;border-radius:9px;border:0;background:${cor};color:#fff;font:inherit;font-weight:600;cursor:pointer">Salvar</button>
-    </div></div>`;
-  document.body.appendChild(fundo);
-  const area = fundo.querySelector('#avalQuestTexto');
+  const balao = document.createElement('div');
+  balao.id = 'aval-quest-balao';
+  balao.className = 'aval-balao';
+  balao.style.setProperty('--aval-cor', cor);
+  balao.innerHTML = `
+    <div class="aval-balao-cabeca" title="Arraste para mover">
+      <span class="aval-balao-icone">${voto === 1 ? AVAL_SVG_BOA : AVAL_SVG_RUIM}</span>
+      <span class="aval-balao-titulo">${voto === 1 ? 'O que você gostou?' : 'O que não gostou?'}</span>
+      <span class="aval-balao-ondas" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+      <button type="button" class="aval-balao-x" data-acao="recolher" title="Recolher">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="12" x2="18" y2="12"/></svg>
+      </button>
+      <button type="button" class="aval-balao-x" data-acao="fechar" title="Fechar sem salvar">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="aval-balao-corpo">
+      <textarea id="avalQuestTexto" rows="4" placeholder="Escreva ou toque no microfone e fale"></textarea>
+      <div class="aval-balao-provisorio" id="avalQuestProvisorio"></div>
+      <div class="aval-balao-aviso" id="avalQuestAviso"></div>
+      <div class="aval-balao-botoes">
+        <button type="button" class="aval-balao-mic" data-acao="mic">${AVAL_SVG_MIC}<span>Falar</span></button>
+        <button type="button" class="aval-balao-salvar" data-acao="salvar">Salvar</button>
+      </div>
+    </div>`;
+  document.body.appendChild(balao);
+  const area = balao.querySelector('#avalQuestTexto');
   area.value = texto;
-  // o dedo ainda está na tela quando a caixa abre: só aceita fechar/salvar depois de um instante
-  const aberto = Date.now();
-  fundo.addEventListener('click', e => { if(e.target === fundo && Date.now() - aberto > 500) fecharComentarioAvaliacaoQuest(); });
-  fundo.querySelector('#avalQuestCancelar').onclick = () => fecharComentarioAvaliacaoQuest();
-  fundo.querySelector('#avalQuestSalvar').onclick = () => { const t = area.value.trim(); fecharComentarioAvaliacaoQuest(); salvarAvaliacaoQuest(qid, voto, t); };
-  setTimeout(() => area.focus(), 350);
+  avalBalaoEstado = {qid, voto, recolhido: false, reconhecimento: null, ouvindo: false, querOuvir: false};
+  avalBalaoPosicionar(balao);
+  balao.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-acao]');
+    if(b){
+      const acao = b.dataset.acao;
+      if(acao === 'fechar') fecharComentarioAvaliacaoQuest();
+      else if(acao === 'recolher') avalBalaoRecolher(true);
+      else if(acao === 'mic') avalBalaoAlternarMic();
+      else if(acao === 'salvar'){
+        avalBalaoPararMic();
+        const t = area.value.trim();
+        const {qid: q, voto: v} = avalBalaoEstado;
+        fecharComentarioAvaliacaoQuest();
+        salvarAvaliacaoQuest(q, v, t);
+      }
+      return;
+    }
+    // recolhido: um toque (sem arrastar) reabre
+    if(avalBalaoEstado && avalBalaoEstado.recolhido && !balao.dataset.arrastou) avalBalaoRecolher(false);
+  });
+  avalBalaoLigarArrasto(balao);
+}
+// arrasto pela barra de cima (ou pelo balão inteiro, quando recolhido)
+function avalBalaoLigarArrasto(balao){
+  let ini = null;
+  balao.addEventListener('pointerdown', (e) => {
+    const recolhido = avalBalaoEstado && avalBalaoEstado.recolhido;
+    if(!recolhido && !e.target.closest('.aval-balao-cabeca')) return;
+    if(e.target.closest('button') && !recolhido) return;
+    const r = balao.getBoundingClientRect();
+    ini = {x: e.clientX, y: e.clientY, left: r.left, top: r.top, id: e.pointerId, moveu: false};
+    delete balao.dataset.arrastou;
+  });
+  window.addEventListener('pointermove', (e) => {
+    if(!ini || e.pointerId !== ini.id) return;
+    const dx = e.clientX - ini.x, dy = e.clientY - ini.y;
+    if(!ini.moveu && Math.hypot(dx, dy) < 6) return;
+    ini.moveu = true;
+    balao.dataset.arrastou = '1';
+    avalBalaoMover(balao, ini.left + dx, ini.top + dy);
+  });
+  const soltar = (e) => {
+    if(!ini || (e && e.pointerId !== ini.id)) return;
+    const moveu = ini.moveu;
+    ini = null;
+    if(moveu){
+      const r = balao.getBoundingClientRect();
+      try{ localStorage.setItem(AVAL_BALAO_POS_CHAVE, JSON.stringify({left: r.left, top: r.top})); }catch(_){}
+      setTimeout(() => { delete balao.dataset.arrastou; }, 50); // o click que vem logo depois do arrasto não reabre
+    }
+  };
+  window.addEventListener('pointerup', soltar);
+  window.addEventListener('pointercancel', soltar);
+}
+function avalBalaoMover(balao, left, top){
+  const r = balao.getBoundingClientRect();
+  const maxL = Math.max(8, window.innerWidth - r.width - 8), maxT = Math.max(8, window.innerHeight - r.height - 8);
+  balao.style.left = Math.min(maxL, Math.max(8, left)) + 'px';
+  balao.style.top = Math.min(maxT, Math.max(8, top)) + 'px';
+}
+function avalBalaoPosicionar(balao){
+  let pos = null;
+  try{ pos = JSON.parse(localStorage.getItem(AVAL_BALAO_POS_CHAVE) || 'null'); }catch(_){}
+  const r = balao.getBoundingClientRect();
+  // primeira vez: canto de baixo à direita, acima do menu
+  if(!pos) pos = {left: window.innerWidth - r.width - 16, top: window.innerHeight - r.height - 110};
+  avalBalaoMover(balao, pos.left, pos.top);
+}
+function avalBalaoRecolher(recolher){
+  const balao = document.getElementById('aval-quest-balao');
+  if(!balao || !avalBalaoEstado) return;
+  const r0 = balao.getBoundingClientRect();
+  avalBalaoEstado.recolhido = recolher;
+  balao.classList.toggle('recolhido', recolher);
+  // recolhe/abre mantendo o canto de cima à direita no mesmo lugar
+  const r1 = balao.getBoundingClientRect();
+  avalBalaoMover(balao, r0.right - r1.width, r0.top);
+  if(!recolher) setTimeout(() => balao.querySelector('#avalQuestTexto')?.focus(), 50);
+  else balao.querySelector('#avalQuestTexto')?.blur();
+}
+function avalBalaoAviso(texto){
+  const el = document.getElementById('avalQuestAviso');
+  if(el){ el.textContent = texto || ''; el.style.display = texto ? 'block' : 'none'; }
+}
+function avalBalaoAtualizarMic(){
+  const balao = document.getElementById('aval-quest-balao');
+  if(!balao || !avalBalaoEstado) return;
+  const ouvindo = !!avalBalaoEstado.querOuvir;
+  balao.classList.toggle('ouvindo', ouvindo);
+  const rot = balao.querySelector('.aval-balao-mic span');
+  if(rot) rot.textContent = ouvindo ? 'Parar' : 'Falar';
+  if(!ouvindo){ balao.classList.remove('falando'); const p = document.getElementById('avalQuestProvisorio'); if(p) p.textContent = ''; }
+}
+function avalBalaoAlternarMic(){
+  if(!avalBalaoEstado) return;
+  if(avalBalaoEstado.querOuvir){ avalBalaoPararMic(); return; }
+  if(!avalBalaoSuportaDitado()){
+    avalBalaoAviso('O ditado de voz não está disponível aqui (no app instalado na tela inicial o iPad costuma não liberar). Abra o Pilotquest pelo Safari para falar, ou escreva.');
+    return;
+  }
+  avalBalaoAviso('');
+  avalBalaoEstado.querOuvir = true;
+  avalBalaoAtualizarMic();
+  avalBalaoIniciarReconhecimento();
+}
+function avalBalaoIniciarReconhecimento(){
+  const est = avalBalaoEstado;
+  if(!est || !est.querOuvir) return;
+  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const rec = new Rec();
+  rec.lang = 'pt-BR';
+  rec.continuous = true;
+  rec.interimResults = true;
+  est.reconhecimento = rec;
+  const balao = document.getElementById('aval-quest-balao');
+  rec.onspeechstart = () => balao && balao.classList.add('falando');
+  rec.onspeechend = () => balao && balao.classList.remove('falando');
+  rec.onresult = (ev) => {
+    const area = document.getElementById('avalQuestTexto');
+    const prov = document.getElementById('avalQuestProvisorio');
+    let provisorio = '';
+    for(let k = ev.resultIndex; k < ev.results.length; k++){
+      const r = ev.results[k];
+      const t = (r[0] && r[0].transcript) || '';
+      if(r.isFinal){
+        if(area){
+          const base = area.value.replace(/\s+$/, '');
+          const pedaco = t.trim();
+          if(pedaco) area.value = base ? base + ' ' + pedaco : pedaco.charAt(0).toUpperCase() + pedaco.slice(1);
+        }
+      }else provisorio += t;
+    }
+    if(prov) prov.textContent = provisorio.trim();
+    if(balao){ balao.classList.add('falando'); clearTimeout(est.timerFala); est.timerFala = setTimeout(() => balao.classList.remove('falando'), 900); }
+  };
+  rec.onerror = (ev) => {
+    if(ev.error === 'not-allowed' || ev.error === 'service-not-allowed'){
+      est.querOuvir = false;
+      avalBalaoAviso('O iPad não liberou o microfone pro ditado. Confira a permissão de microfone, ou escreva.');
+      avalBalaoAtualizarMic();
+    }
+  };
+  // o Safari encerra o ditado sozinho depois de um silêncio: enquanto você
+  // não tocar em Parar, ele volta a ouvir
+  rec.onend = () => {
+    est.reconhecimento = null;
+    if(est.querOuvir && avalBalaoEstado === est) setTimeout(avalBalaoIniciarReconhecimento, 150);
+    else avalBalaoAtualizarMic();
+  };
+  try{ rec.start(); }catch(_){
+    est.querOuvir = false;
+    avalBalaoAtualizarMic();
+    avalBalaoAviso('Não consegui ligar o ditado agora. Tente de novo, ou escreva.');
+  }
+}
+function avalBalaoPararMic(){
+  const est = avalBalaoEstado;
+  if(!est) return;
+  est.querOuvir = false;
+  if(est.reconhecimento){ try{ est.reconhecimento.stop(); }catch(_){} }
+  avalBalaoAtualizarMic();
 }
 function fecharComentarioAvaliacaoQuest(){
-  const m = document.getElementById('avalQuestModal');
-  if(m) m.remove();
+  if(avalBalaoEstado){
+    avalBalaoEstado.querOuvir = false;
+    if(avalBalaoEstado.reconhecimento){ try{ avalBalaoEstado.reconhecimento.abort(); }catch(_){} }
+  }
+  avalBalaoEstado = null;
+  document.getElementById('aval-quest-balao')?.remove();
+  document.getElementById('avalQuestModal')?.remove();
   avalQuestLongo = false;
 }
 
