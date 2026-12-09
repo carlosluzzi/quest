@@ -1,4 +1,4 @@
- <!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
@@ -3658,7 +3658,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-09-406';
+const VERSAO_APP = '2026-12-09-407';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -4069,7 +4069,7 @@ function vfMontarBlocoPrecisaSaberVF(bloco){
   const inline = t => vfMarcacaoInlineQuestVF(escapeHtml(t.replace(/\s+/g, ' ').trim()))
     .replace(/(^|\s)(E repare:)/g, '$1<b>$2</b>'); // <b> e não <strong>: a cópia por toque tira os <strong> (rótulos tipo "Correto:")
   const corpo = itens.map((it, i) => {
-    const espaco = i === 0 ? 8 : (it.tipo === 'item' && itens[i - 1].tipo === 'item' ? 4 : 10);
+    const espaco = i === 0 ? 8 : 10; // (v407) item seguido de item tem o mesmo respiro do parágrafo (antes 4px)
     return it.tipo === 'item'
       ? `<div class="enunciado-linha pq-ps-item" style="margin-top:${espaco}px">${inline(it.texto)}</div>`
       : `<div class="enunciado-linha" style="margin-top:${espaco}px">${inline(it.texto)}</div>`;
@@ -8084,6 +8084,7 @@ function vfProcessarColunasNotaVF(texto){
   fechar();
   return saida.join('\n');
 }
+const VF_RESPIRO_ITEM_LISTA_VF = '0.7em'; // (v407) = \espaco{0.5}, o respiro entre parágrafos das notas
 function vfProcessarListasNotaVF(texto, aceitarNumeracao){
   const linhas = texto.split('\n');
   const blocos = [];
@@ -8095,7 +8096,7 @@ function vfProcessarListasNotaVF(texto, aceitarNumeracao){
     // os dois tipos usam marcador proprio (list-style:none): o disco
     // nativo do <ul> e visivelmente maior que o "•" que a grade de \tab
     // desenha, e as duas coisas aparecem lado a lado na mesma nota
-    if(tipoAtual === 'livre') blocos.push(`<div class="vf-lista-livre" style="display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:7px;row-gap:2px;margin:6px 0;padding-left:2px;font-variant-numeric:tabular-nums;${recuoLivreVF}">${itens.join('')}</div><!--COLFIM-->`);
+    if(tipoAtual === 'livre') blocos.push(`<div class="vf-lista-livre" style="display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:7px;row-gap:${VF_RESPIRO_ITEM_LISTA_VF};margin:6px 0;padding-left:2px;font-variant-numeric:tabular-nums;${recuoLivreVF}">${itens.join('')}</div><!--COLFIM-->`);
     else blocos.push(`<ul style="margin:6px 0;padding-left:2px;list-style:none">${itens.join('')}</ul>`);
     itens = null; tipoAtual = null; recuoLivreVF = '';
   };
@@ -8120,7 +8121,8 @@ function vfProcessarListasNotaVF(texto, aceitarNumeracao){
       // mesmo desenho da grade de colunas (largura 0.6em, gap 5px) e da
       // lista numerada: marcador fora, texto que quebra alinha embaixo do
       // TEXTO, nao embaixo da bolinha
-      itens.push(`<li style="display:flex;gap:5px;margin:2px 0;${estiloRecuo}"><span style="flex-shrink:0;width:0.6em">•</span><span style="min-width:0">${simples[1]}</span></li>`);
+      // (v407) entre um item e o outro, o mesmo respiro do \espaco que separa parágrafos (antes 2px)
+      itens.push(`<li style="display:flex;gap:5px;margin:${itens.length ? VF_RESPIRO_ITEM_LISTA_VF : '0'} 0 0;${estiloRecuo}"><span style="flex-shrink:0;width:0.6em">•</span><span style="min-width:0">${simples[1]}</span></li>`);
     }else if(livre){
       // (10/11) marcador livre (#+ 2#, #0#, #- 1#): as linhas seguidas viram
       // UMA grade, com a coluna do marcador do tamanho do maior marcador e
@@ -8141,7 +8143,7 @@ function vfProcessarListasNotaVF(texto, aceitarNumeracao){
       itens = itens || [];
       // marcador e texto em colunas: a linha que quebra alinha embaixo do
       // TEXTO, não embaixo do número - é o que faz a lista parecer lista
-      itens.push(`<li style="display:flex;gap:5px;margin:2px 0;${estiloRecuo}"><span style="flex-shrink:0;min-width:1.05em">${numerada[1]}</span><span style="min-width:0">${numerada[2]}</span></li>`);
+      itens.push(`<li style="display:flex;gap:5px;margin:${itens.length ? VF_RESPIRO_ITEM_LISTA_VF : '0'} 0 0;${estiloRecuo}"><span style="flex-shrink:0;min-width:1.05em">${numerada[1]}</span><span style="min-width:0">${numerada[2]}</span></li>`);
     }else{
       fechar();
       blocos.push(estiloRecuo ? `<span style="display:inline-block;${estiloRecuo}">${linha}</span>` : linha);
