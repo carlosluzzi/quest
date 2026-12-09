@@ -3657,7 +3657,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-09-401';
+const VERSAO_APP = '2026-12-09-402';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -4073,7 +4073,7 @@ function vfMontarBlocoPrecisaSaberVF(bloco){
       ? `<div class="enunciado-linha pq-ps-item" style="margin-top:${espaco}px">${inline(it.texto)}</div>`
       : `<div class="enunciado-linha" style="margin-top:${espaco}px">${inline(it.texto)}</div>`;
   }).join('');
-  return `<div class="pq-precisa-saber" style="margin-top:28px;padding:2px 0 2px 12px;border-left:3px solid #ddd"><div class="pq-ps-titulo" style="font-weight:600">O que precisa saber</div>${corpo}</div>`;
+  return `<div class="pq-precisa-saber" style="margin-top:28px;padding:2px 0 2px 12px;border-left:3px solid #ddd"><div class="pq-ps-titulo" style="font-weight:600;position:relative">O que precisa saber</div>${corpo}</div>`;
 }
 
 // detecta questões no formato "I. ... II. ... III. ..." dentro do
@@ -19157,8 +19157,35 @@ function vfMarcarToqueCanetaExplicacaoQuestVF(evento){
 // aplicada em vfCopiarComProtecaoDuploToqueVF
 function vfCliqueNaExplicacaoQuestVF(evento){
   if(vfUltimoToqueExplicacaoQuestFoiCanetaVF) return;
+  // (v402) toque no título "O que precisa saber" copia o bloco inteiro
+  const tituloPS = evento.target.closest('.pq-ps-titulo');
+  if(tituloPS){ vfCopiarBlocoPrecisaSaberVF(tituloPS.closest('.pq-precisa-saber')); return; }
   const linha = evento.target.closest('.linha-numerada, .enunciado-linha');
   if(linha) vfCopiarLinhaExplicacaoQuestVF(linha);
+}
+
+// (v402) copia o bloco "O que precisa saber" todo: título, parágrafos
+// separados por linha em branco, itens de lista com "- " um por linha
+async function vfCopiarBlocoPrecisaSaberVF(bloco){
+  if(!bloco) return;
+  bloco.querySelectorAll('.vf-selinho-copiado').forEach(el => el.remove());
+  const limpar = t => t.replace(/\u2011/g, '-').replace(/[\u00A0\u202F]/g, ' ').replace(/\s+/g, ' ').trim();
+  const titulo = bloco.querySelector('.pq-ps-titulo');
+  let texto = titulo ? limpar(titulo.textContent).toUpperCase() : '';
+  let anteriorItem = false;
+  bloco.querySelectorAll(':scope > .enunciado-linha').forEach(linha => {
+    const ehItem = linha.classList.contains('pq-ps-item');
+    const t = limpar(linha.textContent);
+    if(!t) return;
+    texto += (texto ? (ehItem && anteriorItem ? '\n' : '\n\n') : '') + (ehItem ? '- ' : '') + t;
+    anteriorItem = ehItem;
+  });
+  try{
+    await navigator.clipboard.writeText(texto);
+    vfMostrarSelinhoCopiadoVF(titulo || bloco);
+  }catch(e){
+    alert('Não consegui copiar automaticamente. Tenta selecionar o texto manualmente.');
+  }
 }
 
 // selinho de texto "Copiado" flutuando acima do elemento, estilo apps de
