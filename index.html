@@ -3658,7 +3658,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-09-412';
+const VERSAO_APP = '2026-12-10-413';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -17742,13 +17742,26 @@ let vfEscopoFiltrosCapituloCacheVF = new Map(); // chave -> linhas de filtros_ca
 function vfChaveEscopoFiltrosCapituloVF(){
   return filtroVF.publicacao ? `${filtroVF.publicacao}|${filtroVF.capitulo || ''}` : null;
 }
+// (v413) publicação de capítulo único (MARPOL, Circ.1598, CIS...): o seletor
+// fica em "Único" com value="" (capituloUnicoTravado), mas as Partes delas
+// estão gravadas com capitulo = 'Único'. Sem isso, capítulo vazio só
+// buscava capitulo null e a linha "Recortes" sumia. A NORMAM-701 (Partes com
+// capitulo null) continua achando as dela pelo mesmo OR
+function vfPublicacaoCapituloUnicoAtualVF(){
+  if(!filtroVF.publicacao || filtroVF.capitulo) return false;
+  const bib = (bibliografiaCache || []).find(b => b.id === filtroVF.publicacao);
+  if(bib && bib.capitulo_unico === true) return true;
+  const sel = document.getElementById('vf-filtro-capitulo'); // travado por capituloUnicoTravado
+  return !!(sel && sel.disabled && sel.options.length === 1 && sel.options[0].value === '' && sel.options[0].textContent.trim() === 'Único');
+}
 async function vfCarregarEscopoFiltrosCapituloVF(){
   const chave = vfChaveEscopoFiltrosCapituloVF();
   if(!chave) return [];
   if(vfEscopoFiltrosCapituloCacheVF.has(chave)) return vfEscopoFiltrosCapituloCacheVF.get(chave);
   let q = sb.from('filtros_capitulo_vf').select('id, nome, capitulo, ordem, pai_id').eq('bibliografia_id', filtroVF.publicacao);
   // capitulo is null = filtro do livro inteiro (ex: NORMAM-701, sem capítulos)
-  q = filtroVF.capitulo ? q.or(`capitulo.is.null,capitulo.eq."${String(filtroVF.capitulo).replace(/"/g, '')}"`) : q.is('capitulo', null);
+  q = filtroVF.capitulo ? q.or(`capitulo.is.null,capitulo.eq."${String(filtroVF.capitulo).replace(/"/g, '')}"`)
+    : (vfPublicacaoCapituloUnicoAtualVF() ? q.or('capitulo.is.null,capitulo.eq."Único"') : q.is('capitulo', null)); // (v413)
   const {data, error} = await q.order('ordem').order('nome');
   if(error){ console.warn('filtros_capitulo_vf:', error.message); return []; }
   const linhas = data || [];
@@ -17789,7 +17802,7 @@ async function vfAtualizarContagensRecortesVF(){
   if(!chave || !(vfEscopoFiltrosCapituloVF.filtros || []).length) return;
   const {data, error} = await sb.rpc('contar_recortes_capitulo_vf', {
     p_bibliografia_id: filtroVF.publicacao,
-    p_capitulo: filtroVF.capitulo || null,
+    p_capitulo: filtroVF.capitulo || (vfPublicacaoCapituloUnicoAtualVF() ? 'Único' : null), // (v413) com null a RPC só conta as Partes sem capítulo
     p_numero: !!filtroVF.numero,
     p_lista: !!filtroVF.lista,
     p_data: !!filtroVF.data,
