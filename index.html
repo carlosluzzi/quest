@@ -56,14 +56,8 @@
 *{box-sizing:border-box}
 input[type=checkbox],input[type=radio]{accent-color:#B23A34}
 html{height:100%;overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%}
-/* (v416) cor de fundo da PÁGINA (a do html, que o iPad usa como "cor da página" pra pintar a
-   barra de status). Antes não havia: valia a do body (#FBFBFA), e com pop-up aberto a barra
-   saía clara enquanto o app estava escurecido - o degradê era a emenda entre as duas. Agora,
-   com pop-up aberto, a cor da página vira o cinza do app escurecido. O body continua pintando
-   o próprio fundo por cima (ele cobre a tela toda), então nada muda dentro do app */
+/* (v416, mantido na v417) cor de fundo da página igual à do cabeçalho */
 html{background-color:#FBFBFA}
-html:has(.modal-overlay:not(.hidden)),
-html:has(#vf-balao-editor-overlay:not(.hidden):not([style*="display: none"]):not([style*="display:none"])){background-color:rgb(151,151,150)}
 html[data-tema="escuro"]{background-color:#000000 !important}
 /* letra grega e sinal matemático com a fonte serifada de verdade (o λ
 com o pezinho, o Δ com as hastes de espessura variada), igual às fórmulas
@@ -124,7 +118,7 @@ DENTRO das próprias bordas, nunca é cortado pelo overflow do pai */
 .vf-raiz-indice{font-size:.58em;line-height:1;align-self:flex-start;margin-right:-.5em;margin-top:-.15em;position:relative;z-index:1}
 .vf-raiz-miolo{display:inline-flex;align-items:center;border-top:1.3px solid currentColor;padding:2px 4px 2px 2px}
 .vf-editor-nota{background:#FAEEDA;border-bottom:1.5px dotted #EF9F27;border-radius:4px;padding:0 3px;cursor:pointer}
-#vf-balao-editor-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:500;display:flex;align-items:center;justify-content:center;padding:20px}
+#vf-balao-editor-overlay{position:fixed;inset:0;background:linear-gradient(to bottom,transparent 0,transparent var(--pq-topo-livre,0px),rgba(0,0,0,0.4) var(--pq-topo-livre,0px));z-index:500;display:flex;align-items:center;justify-content:center;padding:20px}
 #vf-balao-editor-overlay.hidden{display:none}
 .vf-editor-tabela-wrap{position:relative;display:inline-block;margin:6px 16px 20px 6px}
 .vf-editor-tabela-alca{position:absolute;right:-14px;bottom:-14px;width:22px;height:22px;border-radius:6px;background:#fff;border:1.5px solid #999;color:#666;display:flex;align-items:center;justify-content:center;cursor:nwse-resize;-webkit-tap-highlight-color:transparent;touch-action:none;box-shadow:0 1px 3px rgba(0,0,0,0.15)}
@@ -192,9 +186,12 @@ primeiro frame) e (2) transitiona suavemente pro tamanho/posição final
 (centralizado). Fechar reverte a mesma transição, encolhendo de volta */
 #vf-painel-sessao-vf{position:fixed;z-index:400;background:#fff;border-radius:18px;box-shadow:0 30px 70px rgba(0,0,0,0.5);overflow:hidden;transition:top .32s cubic-bezier(.32,.72,.35,1),left .32s cubic-bezier(.32,.72,.35,1),width .32s cubic-bezier(.32,.72,.35,1),height .32s cubic-bezier(.32,.72,.35,1),border-radius .32s cubic-bezier(.32,.72,.35,1)}
 #vf-painel-sessao-vf.hidden{display:none}
-#vf-painel-sessao-fundo{position:fixed;inset:0;z-index:399;background:rgba(0,0,0,0);transition:background .32s ease}
+/* (v417) o fundo do painel da sessão pega o toque na tela toda, mas só escurece abaixo do
+   cabeçalho (::before) - mesmo motivo do .modal-overlay: nada semitransparente no topo */
+#vf-painel-sessao-fundo{position:fixed;inset:0;z-index:399;background:transparent}
+#vf-painel-sessao-fundo::before{content:'';position:absolute;left:0;right:0;bottom:0;top:var(--pq-topo-livre,0px);background:rgba(0,0,0,0);transition:background .32s ease}
 #vf-painel-sessao-fundo.hidden{display:none}
-#vf-painel-sessao-fundo.aberto{background:rgba(0,0,0,0.4)}
+#vf-painel-sessao-fundo.aberto::before{background:rgba(0,0,0,0.4)}
 #vf-painel-sessao-conteudo{opacity:0;transition:opacity .18s ease;height:100%;overflow-y:auto}
 #vf-painel-sessao-vf.aberto #vf-painel-sessao-conteudo{opacity:1;transition-delay:.14s}
 .vf-painel-topo{background:#B23A34;color:#fff;padding:16px 20px;display:flex;align-items:flex-start;justify-content:space-between;flex-shrink:0}
@@ -628,14 +625,14 @@ body.vf-marcacao-texto-ativa #vf-correcao-atual,body.vf-marcacao-texto-ativa #vf
    não pega toque nenhum */
 #pq-topo-solido{position:fixed;top:0;left:0;right:0;height:4px;background:#FBFBFA;z-index:2147483646;pointer-events:none}
 html[data-tema="escuro"] #pq-topo-solido{background:#000000}
-/* (v415) com pop-up aberto a faixa assume a cor do cabeçalho JÁ escurecido pelo fundo do pop-up
-   (preto 40% sobre #FBFBFA = rgb(151,151,150)). Na v414 ela ficava branca: o iPad pintava a barra
-   de status clara e desenhava um degradê dela até o app escurecido. Com a mesma cor dos dois
-   lados, a barra escurece junto com o app e não sobra degradê. No escuro o fundo do pop-up é
-   preto sobre preto: continua preto */
-html:not([data-tema="escuro"]) body:has(.modal-overlay:not(.hidden)) #pq-topo-solido,
-html:not([data-tema="escuro"]) body:has(#vf-balao-editor-overlay:not(.hidden):not([style*="display: none"]):not([style*="display:none"])) #pq-topo-solido{background:rgb(151,151,150)}
-.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;z-index:300;padding:20px}
+
+/* (v417) o fundo escurecido dos pop-ups começa ABAIXO do cabeçalho: até lá ele é transparente.
+   Assim nunca encosta nada semitransparente no topo da tela - era isso que fazia o iPad
+   desenhar o degradê embaixo da barra de status (v414-v416 tentaram enganar a cor e não
+   resolveram). O cabeçalho fica claro com pop-up aberto; o resto escurece como antes. O
+   pop-up continua pegando o toque na tela toda (inclusive no cabeçalho). --pq-topo-livre =
+   onde termina o cabeçalho, medido por pqMedirTopoLivreVF */
+.modal-overlay{position:fixed;inset:0;background:linear-gradient(to bottom,transparent 0,transparent var(--pq-topo-livre,0px),rgba(0,0,0,0.4) var(--pq-topo-livre,0px));display:flex;align-items:center;justify-content:center;z-index:300;padding:20px}
 #overlay-arrastar-arquivo{position:fixed;inset:0;background:rgba(217,119,87,0.08);z-index:700;display:flex;align-items:center;justify-content:center;pointer-events:none}
 #overlay-arrastar-arquivo.hidden{display:none}
 #overlay-arrastar-arquivo>div{background:#fff;border:2px dashed #B23A34;border-radius:16px;padding:32px 40px;text-align:center;box-shadow:0 4px 20px rgba(0,0,0,0.12)}
@@ -673,7 +670,7 @@ tarja por cima não tapa nada */
    modal (popup por cima de tudo); a partir do desktop (1100px, onde o menu
    vira lateral) vira uma página normal, igual as outras abas – sem overlay,
    sem fundo escurecido, ocupando a área de conteúdo normalmente */
-#aba-adicionar{position:fixed;inset:0;background:rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;z-index:250;padding:20px}
+#aba-adicionar{position:fixed;inset:0;background:linear-gradient(to bottom,transparent 0,transparent var(--pq-topo-livre,0px),rgba(0,0,0,0.4) var(--pq-topo-livre,0px));display:flex;align-items:center;justify-content:center;z-index:250;padding:20px}
 #aba-adicionar.hidden{display:none}
 @media(min-width:1100px){
   #aba-adicionar{position:static;inset:auto;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;overflow-y:auto;padding:0;z-index:auto}
@@ -928,7 +925,7 @@ html[data-tema="escuro"] .nav-item.active .nav-label{color:#E07C6F !important}
 html[data-tema="escuro"] .card-questao{background:#0F0F0E !important;border-color:#262626 !important;box-shadow:none !important}
 html[data-tema="escuro"] .btn-secundario{background:#161616 !important;color:#EDEAE3 !important}
 html[data-tema="escuro"] .vf-barra-fixa{background:#000000 !important}
-html[data-tema="escuro"] .modal-overlay{background:rgba(0,0,0,0.62) !important}
+html[data-tema="escuro"] .modal-overlay{background:linear-gradient(to bottom,transparent 0,transparent var(--pq-topo-livre,0px),rgba(0,0,0,0.62) var(--pq-topo-livre,0px)) !important}
 html[data-tema="escuro"] .modal-conteudo{background:#0F0F0E !important;color:#EDEAE3 !important}
 html[data-tema="escuro"] .config-title{color:#EDEAE3 !important}
 html[data-tema="escuro"] .config-label{color:#B4B0A8 !important}
@@ -3683,7 +3680,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-18-416';
+const VERSAO_APP = '2026-12-18-417';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -35710,6 +35707,31 @@ function vfSalvarPastasMapaPreProvaVF(){
 }
 (function(){
   try{ (JSON.parse(localStorage.getItem('pq_pre_prova_mapa_pastas') || '[]') || []).forEach(k => { if(typeof k === 'string' && /^m[mp]:/.test(k)) vfPreProvaAbertasVF.add(k); }); }catch(e){}
+})();
+</script>
+
+<script>
+// (v417) fim do cabeçalho (.topbar) -> --pq-topo-livre, usado no fundo dos pop-ups
+(function(){
+  function medir(){
+    var t = document.querySelector('.topbar');
+    var y = 0;
+    if(t && t.getClientRects().length){ var r = t.getBoundingClientRect(); if(r.height > 0 && r.top < 2 && r.width > window.innerWidth / 2 && r.bottom < 200) y = Math.max(0, Math.round(r.bottom)); } // fora disso (tela de login, layout estranho): escurece a tela toda, como antes
+    document.documentElement.style.setProperty('--pq-topo-livre', y + 'px');
+  }
+  window.pqMedirTopoLivreVF = medir;
+  function ligar(){
+    medir();
+    window.addEventListener('resize', medir);
+    window.addEventListener('orientationchange', function(){ setTimeout(medir, 300); });
+    document.addEventListener('visibilitychange', function(){ if(!document.hidden) setTimeout(medir, 100); });
+    var t = document.querySelector('.topbar');
+    if(t && window.ResizeObserver) new ResizeObserver(medir).observe(t);
+    // o app aparece depois do login: mede de novo quando o cabeçalho passa a ser visível
+    if(window.MutationObserver) new MutationObserver(function(){ medir(); }).observe(document.body, {attributes:true, attributeFilter:['class','style'], subtree:false});
+    setTimeout(medir, 1000); setTimeout(medir, 3000);
+  }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ligar); else ligar();
 })();
 </script>
 </body>
