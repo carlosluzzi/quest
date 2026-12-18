@@ -611,6 +611,14 @@ body.vf-marcacao-texto-ativa #vf-correcao-atual,body.vf-marcacao-texto-ativa #vf
 /* --- Placar --- */
 
 /* --- Modal genérico --- */
+/* (v414) faixa sólida colada no topo, acima de tudo: o iPadOS novo escolhe a cor da área da
+   barra de status olhando o que está encostado no topo da página. Com um pop-up aberto, o que
+   encosta é o fundo escurecido (semitransparente) e o sistema desenha um degradê cinza ali -
+   às vezes sim, às vezes não, conforme o momento em que ele olha. Com esta faixa opaca da cor
+   do cabeçalho sempre por cima, ele acha uma cor sólida e a barra fica lisa. pointer-events:none:
+   não pega toque nenhum */
+#pq-topo-solido{position:fixed;top:0;left:0;right:0;height:4px;background:#FBFBFA;z-index:2147483646;pointer-events:none}
+html[data-tema="escuro"] #pq-topo-solido{background:#000000}
 .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;z-index:300;padding:20px}
 #overlay-arrastar-arquivo{position:fixed;inset:0;background:rgba(217,119,87,0.08);z-index:700;display:flex;align-items:center;justify-content:center;pointer-events:none}
 #overlay-arrastar-arquivo.hidden{display:none}
@@ -1836,6 +1844,7 @@ html[data-tema="escuro"] .aval-balao-corpo textarea,html[data-tema="escuro"] .av
 </script>
 </head>
 <body>
+<div id="pq-topo-solido" aria-hidden="true"></div><!-- (v414) filho direto do body: dentro do app o z-index ficava preso no contexto dele e o fundo do pop-up passava por cima. Ver CSS -->
 <script>
   // O ajuste extra de padding embaixo (empurrando o conteúdo ~31px pra cima)
   // foi calibrado só pro modo webapp instalado (sem a barra do navegador
@@ -3658,7 +3667,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-10-413';
+const VERSAO_APP = '2026-12-18-414';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
