@@ -77,6 +77,9 @@ vem depois da regra acima, então ganha dela só nesse caractere */
 @font-face{font-family:'PQMatematica';src:url(data:font/woff2;base64,d09GMgABAAAAAAOsAA8AAAAABvQAAANUAAEAAQAAAAAAAAAAAAAAAAAAAAAAAAAAGhYbIBw2BmA/U1RBVEgAPBEICoJ0gkABNgIkAwgLBgAEIAWEfAcgG7UFKB4HdmNXETaRQwyL4S944vW+PzO5yVtY1X7aXdJ+QC4aOBdrbQ/VhC8qnk59H7HQCQWfrtMJyaRZKFTmMWK303cOLEjCwKyJm3FtD6M1KZFQx6ai9WNaIM9javaCD5b9BJ6AT3+JBcpv3rJPfTZGzkoyM5n0BQgQBgAIoAiCACGkycY0bDyxAFEYAN8HAAQIoVyDsK02pe9tz4CC44k6FFyWLCg4A7htNEfmYoNO164ALeAY6U1dZajRpbEd1ugK3FmXrUf6248haBLlGCAA8kznAVlCEIQgFIgTAuQJmTJEIQYY9liDsREMcUIBFZG5oCcBC0HFAUAAUMCCg0igThhFAAcDWXmmvg8w/Vvjb5n8NiCI7xMJgAJggAAwDbAQADAAGCwTZvKzkxJHRQQip07fLt6e0Bm7cLcOd8IDPUPEO3DhwhPx7odMP4q7bBnu1pDp4j0JnfHoEe7Ds2fP0m8SnmSuSb1c/frjeX2bG126xMavzFqZ9qjdvb2Zplcbdj7O3dBlOPGw5l3cc7fyN/VYm/WwI/8xR6qceCJe7dPttzY73ixmQFr6fXLSb1rKS2LSV8in9u/bv65QlF68nurEN6yqsVFTdpQYdbg+NvEipsJQZ6+JidoO2RV6G8pw9O93aDbVv93SkA5jltvjbgtrCTNDreP8nIYR9q12S0c3nppeia46e1SLztEHsd9qtcUK5aGtM7Rd4HfbxqVJc/+TR3U1rbFbWQ1iYm57n6vSuKlJcBMABNDspt/zK5/tE1nzW5BaXwFe+Jd7APClfIIDMX6edrCiARwUAIE/ibUX44QcgEEjXZNahzxGqSusQtB7YSzGQkwwsBcMTkhxySkRXOcsGvrkDCWlcTY5NeYcChrKRlC52RqBMLmYCs6J2Evk7iccQuQlDdgc2zwqmYKgOjVq1KpEoK5paIFChOYtGLUCDbFZiA/N8Ng0Ih5BvQKIwubxoRIKQhy+NtWqyVREEcCpwrOZqvmIymHPGmyR4tJSKUwgNtlS0RYy95gswMDy1KlSqx7i1GpWq93BF8fJb3sqadnAfdg7S8R7IzVvFcyweuz8qkofz6uFIr6qUmWoKveOrNq0IROWiV6YGGU9y6DizbWYZQkFAH+/CgAFAA==) format('woff2');unicode-range:U+03C6}
 /* (18/12/2026) senha escondida volta às bolinhas padrão do iPad, como no PSCPP Tracker (pedido do
 Carlos) — saiu a fonte de asterisco da v368 */
+/* A senha escondida usa a fonte do sistema: com a PQMatematica na frente, o iPad desenhava a
+   máscara como risquinhos em vez de bolinhas */
+input[type="password"]{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif !important;-webkit-text-security:disc}
 body{margin:0;font-family:'PQMatematica',-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background-color:#FBFBFA;color:#111;font-size:var(--fs-d);height:100%;position:fixed;inset:0;width:100%;overflow:hidden;overscroll-behavior:none}
 #bg-fixed{position:fixed;top:0;left:0;right:0;bottom:0;z-index:-1;background-color:#FBFBFA;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cg fill='none' stroke='%230C447C' stroke-width='0.5' opacity='0.045'%3E%3Cline x1='0' y1='0' x2='140' y2='0'/%3E%3Cline x1='0' y1='0' x2='0' y2='140'/%3E%3C/g%3E%3C/svg%3E");background-repeat:repeat}
 .appname{font-size:var(--fs-h);font-weight:400;display:flex;align-items:center;gap:6px;color:#0B1D45;letter-spacing:-0.6px;font-family:'Poppins',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
@@ -3680,7 +3683,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-18-421';
+const VERSAO_APP = '2026-12-18-422';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
