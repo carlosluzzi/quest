@@ -3680,7 +3680,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-18-417';
+const VERSAO_APP = '2026-12-18-418';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -17703,6 +17703,17 @@ async function mudarFiltroPublicacaoVF(){
 // à toa). Cancela qualquer espera pendente e recomeça a cada mudança -
 // só dispara de verdade quando a pessoa já parou de mexer nos filtros
 let vfTimerDebounceRecarregarPoolVF = null;
+// (v418) a tarefa do Flash de hoje continua (contador do relógio no canto) enquanto o filtro
+// fica na MESMA publicação e no mesmo capítulo dela: ligar Recortes (Geral, Parte), Número,
+// Lista, Data ou Inconsistente é só recorte dentro da matéria. Trocar publicação, capítulo,
+// tema, módulo pra outro, termo ou tag encerra, como antes. Só conta resposta de card do
+// trecho (t.cards), então recortar não infla o contador. Treino da Pré-prova segue a regra dele
+function vfFiltroNaMateriaDaTarefaVF(t){
+  if(!t || t.preProva || !t.pub) return false;
+  const norm = c => { const x = String(c == null ? '' : c).trim(); return /^[ÚUúu]nico$/.test(x) ? '' : x; };
+  return filtroVF.publicacao === t.pub && !filtroVF.tema && !filtroVF.termo && !filtroVF.tagId
+    && norm(filtroVF.capitulo) === norm(t.cap) && !Array.isArray(filtroVF.idsFixos);
+}
 function vfRecarregarPoolComDebounceVF(opcoes){
   // (v388) dentro de um treino da Pré-prova, mexer só no Tipo (Número/Lista/
   // Data/Inconsistente) não encerra o treino: a lista fixa e o chip ficam e o
@@ -17712,7 +17723,7 @@ function vfRecarregarPoolComDebounceVF(opcoes){
   const soTipoNoTreinoVF = !!(opcoes && opcoes.soTipo) && Array.isArray(filtroVF.idsFixos);
   if(!soTipoNoTreinoVF){
     if(filtroVF.idsFixos) vfAdotarEscopoMostradoTreinoVF(); // (v388) sai do treino do Mapa no capítulo que a barra mostrava
-    if(vfTarefaFilaFlashAtivaVF){ vfTarefaFilaFlashAtivaVF = null; } // (05/11) mexeu no filtro na mão: o chip da tarefa do Flash de hoje some
+    if(vfTarefaFilaFlashAtivaVF && !vfFiltroNaMateriaDaTarefaVF(vfTarefaFilaFlashAtivaVF)){ vfTarefaFilaFlashAtivaVF = null; } // (05/11) mexeu no filtro na mão: o chip da tarefa do Flash de hoje some - (v418) só se saiu da matéria
     if(filtroVF.idsFixos){ delete filtroVF.idsFixos; delete filtroVF.idsFixosChave; delete filtroVF.idsFixosRotulo; vfEncerrarTreinoPreProvaVF(); } // (v371) idem: sai da lista fixa da pré-prova
   }
   clearTimeout(vfTimerDebounceRecarregarPoolVF);
@@ -21370,7 +21381,8 @@ async function vfComecarTarefaFilaFlashInternoVF(t){
               numero: false, lista: false, data: false, inconsistente: false, termo: null, tagId: null, tagNome: null,
               filtrosInc: t.filtroId ? [t.filtroId] : [], filtrosExc: [], varreduraDesde: null};
   vfSalvarFiltroNoStorageVF();
-  vfTarefaFilaFlashAtivaVF = {id: t.id, rotulo: vfRotuloTrechoFilaFlashVF(t), cota: t.cota || 0, faltam: t.faltam, cards: new Set(t.cards)};
+  vfTarefaFilaFlashAtivaVF = {id: t.id, rotulo: vfRotuloTrechoFilaFlashVF(t), cota: t.cota || 0, faltam: t.faltam, cards: new Set(t.cards),
+                              pub: t.bib.id, cap: t.capPQ || null}; // (v418) pub/cap: mexer no filtro sem sair da matéria não derruba o contador
   // (05/11 -338) sem sessão, a aba Flash nasceria com o botão "Iniciar sessão"
   // por um instante antes do treino abrir sozinho - esconde o overlay já e
   // põe o spinner no lugar; se nada iniciar, vfAtualizarOverlaySessaoVF
