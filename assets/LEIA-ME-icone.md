@@ -22,3 +22,6 @@ Registrado em 18/12/2026, depois de um dia inteiro de tentativa e erro.
 6. **Ícone novo só aparece reinstalando**: o iPad e o Mac guardam o ícone do dia em que o app foi
    adicionado. Mac: apagar o app da pasta Aplicativos do usuário e usar Safari → Arquivo →
    Adicionar ao Dock. iPad: remover da Tela de Início e adicionar de novo pelo Safari.
+7. **Sem ícone "maskable" no manifest.** O Safari do Mac usa o maskable quando existe, e esse tem
+   margem extra (zona de segurança do Android): o ícone do Tracker ficou menor no Dock por isso.
+   Só ícones "any", com o mesmo desenho do apple-touch-icon.
