@@ -56,6 +56,15 @@
 *{box-sizing:border-box}
 input[type=checkbox],input[type=radio]{accent-color:#B23A34}
 html{height:100%;overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%}
+/* (v416) cor de fundo da PÁGINA (a do html, que o iPad usa como "cor da página" pra pintar a
+   barra de status). Antes não havia: valia a do body (#FBFBFA), e com pop-up aberto a barra
+   saía clara enquanto o app estava escurecido - o degradê era a emenda entre as duas. Agora,
+   com pop-up aberto, a cor da página vira o cinza do app escurecido. O body continua pintando
+   o próprio fundo por cima (ele cobre a tela toda), então nada muda dentro do app */
+html{background-color:#FBFBFA}
+html:has(.modal-overlay:not(.hidden)),
+html:has(#vf-balao-editor-overlay:not(.hidden):not([style*="display: none"]):not([style*="display:none"])){background-color:rgb(151,151,150)}
+html[data-tema="escuro"]{background-color:#000000 !important}
 /* letra grega e sinal matemático com a fonte serifada de verdade (o λ
 com o pezinho, o Δ com as hastes de espessura variada), igual às fórmulas
 do Claude - o resto do texto continua na fonte do sistema, sem serifa.
@@ -3674,7 +3683,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-18-415';
+const VERSAO_APP = '2026-12-18-416';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
