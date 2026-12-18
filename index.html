@@ -619,6 +619,13 @@ body.vf-marcacao-texto-ativa #vf-correcao-atual,body.vf-marcacao-texto-ativa #vf
    não pega toque nenhum */
 #pq-topo-solido{position:fixed;top:0;left:0;right:0;height:4px;background:#FBFBFA;z-index:2147483646;pointer-events:none}
 html[data-tema="escuro"] #pq-topo-solido{background:#000000}
+/* (v415) com pop-up aberto a faixa assume a cor do cabeçalho JÁ escurecido pelo fundo do pop-up
+   (preto 40% sobre #FBFBFA = rgb(151,151,150)). Na v414 ela ficava branca: o iPad pintava a barra
+   de status clara e desenhava um degradê dela até o app escurecido. Com a mesma cor dos dois
+   lados, a barra escurece junto com o app e não sobra degradê. No escuro o fundo do pop-up é
+   preto sobre preto: continua preto */
+html:not([data-tema="escuro"]) body:has(.modal-overlay:not(.hidden)) #pq-topo-solido,
+html:not([data-tema="escuro"]) body:has(#vf-balao-editor-overlay:not(.hidden):not([style*="display: none"]):not([style*="display:none"])) #pq-topo-solido{background:rgb(151,151,150)}
 .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;z-index:300;padding:20px}
 #overlay-arrastar-arquivo{position:fixed;inset:0;background:rgba(217,119,87,0.08);z-index:700;display:flex;align-items:center;justify-content:center;pointer-events:none}
 #overlay-arrastar-arquivo.hidden{display:none}
@@ -3667,7 +3674,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-18-414';
+const VERSAO_APP = '2026-12-18-415';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
