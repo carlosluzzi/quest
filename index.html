@@ -189,9 +189,9 @@ primeiro frame) e (2) transitiona suavemente pro tamanho/posição final
 /* (v417) o fundo do painel da sessão pega o toque na tela toda, mas só escurece abaixo do
    cabeçalho (::before) - mesmo motivo do .modal-overlay: nada semitransparente no topo */
 #vf-painel-sessao-fundo{position:fixed;inset:0;z-index:399;background:transparent}
-#vf-painel-sessao-fundo::before{content:'';position:absolute;left:0;right:0;bottom:0;top:var(--pq-topo-livre,0px);background:rgba(0,0,0,0);transition:background .32s ease}
+#vf-painel-sessao-fundo::before{content:'';position:absolute;left:0;right:0;bottom:0;top:var(--pq-topo-livre,0px);background-image:linear-gradient(rgba(0,0,0,0.4),rgba(0,0,0,0.4));opacity:0;transition:opacity .32s ease} /* (v419) cor como imagem (cor de fundo transparente), igual aos pop-ups; o fade é por opacidade */
 #vf-painel-sessao-fundo.hidden{display:none}
-#vf-painel-sessao-fundo.aberto::before{background:rgba(0,0,0,0.4)}
+#vf-painel-sessao-fundo.aberto::before{opacity:1}
 #vf-painel-sessao-conteudo{opacity:0;transition:opacity .18s ease;height:100%;overflow-y:auto}
 #vf-painel-sessao-vf.aberto #vf-painel-sessao-conteudo{opacity:1;transition-delay:.14s}
 .vf-painel-topo{background:#B23A34;color:#fff;padding:16px 20px;display:flex;align-items:flex-start;justify-content:space-between;flex-shrink:0}
@@ -623,7 +623,7 @@ body.vf-marcacao-texto-ativa #vf-correcao-atual,body.vf-marcacao-texto-ativa #vf
    às vezes sim, às vezes não, conforme o momento em que ele olha. Com esta faixa opaca da cor
    do cabeçalho sempre por cima, ele acha uma cor sólida e a barra fica lisa. pointer-events:none:
    não pega toque nenhum */
-#pq-topo-solido{position:fixed;top:0;left:0;right:0;height:4px;background:#FBFBFA;z-index:2147483646;pointer-events:none}
+#pq-topo-solido{position:fixed;top:0;left:0;right:0;height:var(--pq-topo-livre,2px);background:#FBFBFA;z-index:2147483646;pointer-events:none}
 html[data-tema="escuro"] #pq-topo-solido{background:#000000}
 
 /* (v417) o fundo escurecido dos pop-ups começa ABAIXO do cabeçalho: até lá ele é transparente.
@@ -3680,7 +3680,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-18-418';
+const VERSAO_APP = '2026-12-18-419';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -35723,27 +35723,16 @@ function vfSalvarPastasMapaPreProvaVF(){
 </script>
 
 <script>
-// (v417) fim do cabeçalho (.topbar) -> --pq-topo-livre, usado no fundo dos pop-ups
+// (v419) o fundo escurecido dos pop-ups volta a cobrir o cabeçalho (pedido do Carlos: na v417,
+// com o cabeçalho claro, ficou feio). Só a linha de cima, de 2px, fica fora dele: é ela que
+// encosta na barra de status, opaca e da cor do cabeçalho (#pq-topo-solido), e não o fundo
+// semitransparente. O fundo é background-image (cor de fundo transparente) - na v417 foi assim
+// que o degradê sumiu
 (function(){
-  function medir(){
-    var t = document.querySelector('.topbar');
-    var y = 0;
-    if(t && t.getClientRects().length){ var r = t.getBoundingClientRect(); if(r.height > 0 && r.top < 2 && r.width > window.innerWidth / 2 && r.bottom < 200) y = Math.max(0, Math.round(r.bottom)); } // fora disso (tela de login, layout estranho): escurece a tela toda, como antes
-    document.documentElement.style.setProperty('--pq-topo-livre', y + 'px');
-  }
+  var ALTURA_LINHA_TOPO = 2;
+  function medir(){ document.documentElement.style.setProperty('--pq-topo-livre', ALTURA_LINHA_TOPO + 'px'); }
   window.pqMedirTopoLivreVF = medir;
-  function ligar(){
-    medir();
-    window.addEventListener('resize', medir);
-    window.addEventListener('orientationchange', function(){ setTimeout(medir, 300); });
-    document.addEventListener('visibilitychange', function(){ if(!document.hidden) setTimeout(medir, 100); });
-    var t = document.querySelector('.topbar');
-    if(t && window.ResizeObserver) new ResizeObserver(medir).observe(t);
-    // o app aparece depois do login: mede de novo quando o cabeçalho passa a ser visível
-    if(window.MutationObserver) new MutationObserver(function(){ medir(); }).observe(document.body, {attributes:true, attributeFilter:['class','style'], subtree:false});
-    setTimeout(medir, 1000); setTimeout(medir, 3000);
-  }
-  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ligar); else ligar();
+  medir();
 })();
 </script>
 </body>
