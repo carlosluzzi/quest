@@ -3683,7 +3683,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-20-429';
+const VERSAO_APP = '2026-12-20-430';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -35583,15 +35583,16 @@ function vfRotuloChipMapaPreProvaVF(c){
     return (!f.startsWith(cap + '.') ? cap + ' ' + f : f).trim(); // "2.1–2.8" já diz o capítulo
   }
   if(c.resto) return cap ? cap + ' +' : 'outros';
-  if(unico && capUnico) return '\u00a0'; // (20/12/2026) documento único: sem rótulo (espaço só pra manter a altura)
+  if(unico && capUnico) return '\u00a0';
+  if(/^\d+$/.test(cap)) return 'Capítulo ' + cap; // (20/12/2026) capítulo numerado por extenso // (20/12/2026) documento único: sem rótulo (espaço só pra manter a altura)
   return cap;
 }
-// largura única dos quadrados: a de um quadrado 100% / 100%, medida na fonte atual
+// largura única dos quadrados: a maior entre um 100% / 100% e o rótulo "Capítulo 00", medida na fonte atual
 function vfMedirLarguraChipMapaPreProvaVF(){
   const t = document.createElement('button');
   t.className = 'bq-chip pp-chip';
   t.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;width:auto';
-  t.innerHTML = `<span class="bq-chip-cap">0</span><span class="bq-chip-n pp-chip-fam">${VF_PP_ICO_FAM}100%</span><span class="pp-chip-ac">${VF_PP_ICO_AC}100%</span>`;
+  t.innerHTML = `<span class="bq-chip-cap">Capítulo 00</span><span class="bq-chip-n pp-chip-fam">${VF_PP_ICO_FAM}100%</span><span class="pp-chip-ac">${VF_PP_ICO_AC}100%</span>`;
   document.body.appendChild(t);
   const w = Math.ceil(t.getBoundingClientRect().width);
   t.remove();
