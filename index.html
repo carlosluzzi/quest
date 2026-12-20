@@ -3683,7 +3683,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-20-434';
+const VERSAO_APP = '2026-12-20-435';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -35595,6 +35595,7 @@ function vfRotuloChipMapaPreProvaVF(c){
     let m;
     if((m = String(c.filtro_nome).match(/^Módulo\s+(\d+)\s*(.*)$/i))) f = ((en ? 'Module ' : 'Módulo ') + m[1] + ' ' + m[2]).trim();
     else if(en && /^Apêndices?$/i.test(String(c.filtro_nome).trim())) f = 'Appendix';
+    else if(en && /^Capítulos\b/i.test(String(c.filtro_nome).trim())) f = 'Chapters'; // Circ.1053: "Capítulos 1 a 3" 
     if(!cap) return /^P\d+$/.test(f) ? (en ? 'Part ' : 'Parte ') + f.slice(1) : f; // sem capítulo cabe "Parte 1" (MARPOL)
     return (!f.startsWith(cap + '.') ? cap + ' ' + f : f).trim(); // "2.1–2.8" já diz o capítulo
   }
