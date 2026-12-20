@@ -3683,7 +3683,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-20-439';
+const VERSAO_APP = '2026-12-20-440';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -34403,7 +34403,7 @@ function bqFundoChip(c, cores, claro){
   return 'linear-gradient(180deg,' + partes.map(([nome, n]) => { const b = a + n / tot * 100; const t = `${hex(nome)} ${a.toFixed(2)}% ${b.toFixed(2)}%`; a = b; return t; }).join(',') + ')';
 }
 function bqEstado(n){ return n <= 0 ? 'vazio' : (n < BQ_LIMITE_CHEIO ? 'pouco' : 'cheio'); }
-function bqRotuloCap(c){ const k = String(c.capitulo); return k === 'doc' ? '\u00a0' : (k.startsWith('doc:') ? k.slice(4) : k); }
+function bqRotuloCap(c){ const k = String(c.capitulo); return k === 'doc' ? 'doc' : (k.startsWith('doc:') ? k.slice(4) : k); }
 
 // agrupa as células do edital escolhido em módulo > publicação, mantendo a
 // ordem em que vieram (a consulta já manda ordenado)
@@ -35603,7 +35603,7 @@ function vfRotuloChipMapaPreProvaVF(c){
     return /^\d+$/.test(cap) ? palavra + ' ' + cap : cap;
   }
   if(c.resto) return cap ? (/^\d+$/.test(cap) ? palavra + ' ' + cap : cap) : 'outros';
-  if(capUnico) return '\u00a0'; // (20/12/2026) documento único: sem rótulo (espaço só pra manter a altura)
+  if(capUnico) return 'doc'; // documento único (20/12/2026: o Carlos tirou e pediu de volta)
   if(/^\d+$/.test(cap)) return palavra + ' ' + cap; // (20/12/2026) capítulo numerado por extenso
   return cap;
 }
