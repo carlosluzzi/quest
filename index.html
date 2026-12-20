@@ -3683,7 +3683,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-20-427';
+const VERSAO_APP = '2026-12-20-428';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -21415,6 +21415,11 @@ async function vfComecarTarefaFilaFlashInternoVF(t){
 function vfChipFilaFlashTextoVF(t){
   const rTipo = vfRecorteTipoTreinoPreProvaVF(t); // (v388) "faltam 12 de 31 · Número"
   if(rTipo) return (rTipo.faltam > 0 ? `<span class="pq-chip-n">${rTipo.faltam}</span> de ${rTipo.total}` : 'zerado') + ` · ${escapeHtml(rTipo.nome)}`;
+  const c = t.preProva && t.preProva.contagem;
+  if(c){ // (20/12/2026) treino do quadrado: feitos de total + famílias cobertas
+    const pct = c.familias ? Math.min(100, Math.round(c.fams.size / c.familias * 100)) : 0;
+    return `<span class="pq-chip-n">${c.feitas}</span> de ${c.total} · ${pct}% fam.`;
+  }
   return t.faltam > 0 ? `<span class="pq-chip-n">${t.faltam}</span> de ${t.cota}` : 'zerado';
 }
 function vfChipFilaFlashVF(){
@@ -21422,7 +21427,7 @@ function vfChipFilaFlashVF(){
   if(!t) return '';
   // (05/11 -340) opção 5: contador discreto à direita da linha "N de M certas" - relógio vermelho + "29 de 37"
   // (v372) no treino da pré-prova o chip é o botão de voltar pra lista: setinha antes, toque leva pra tela
-  if(t.preProva) return `<span class="pq-chip-fila-flash pq-chip-voltar" id="vf-chip-fila-flash" role="button" tabindex="0" title="Voltar à pré-prova · ${escapeHtml(t.rotulo)}" onclick="vfVoltarPreProvaVF()"><svg class="pq-chip-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span>${vfChipFilaFlashTextoVF(t)}</span></span>`;
+  if(t.preProva) return `<span class="pq-chip-fila-flash pq-chip-voltar" id="vf-chip-fila-flash" role="button" tabindex="0" title="Voltar ao Projeto 2 weeks · ${escapeHtml(t.rotulo)}" onclick="vfVoltarPreProvaVF()"><svg class="pq-chip-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span>${vfChipFilaFlashTextoVF(t)}</span></span>`;
   return `<span class="pq-chip-fila-flash" id="vf-chip-fila-flash" title="${escapeHtml(t.rotulo)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span>${vfChipFilaFlashTextoVF(t)}</span></span>`;
 }
 function vfContarRespostaFilaFlashVF(questaoVfId, acertou, tempoMs){
@@ -26352,6 +26357,7 @@ async function vfExecutarExclusaoVF(idsExcluir, linhasInsert, nomeModal){
   // otimista: tira todos JÁ do pool (o modal fecha, avança pra próxima),
   // o insert acontece em segundo plano - mesmo espírito de toggleFavoritoVF
   const questoesRemovidas = idsExcluir.map(id => estadoVF.pool.find(i => i.id === id)).filter(Boolean);
+  if(typeof vfContagemPreProvaExcluirVF === 'function') vfContagemPreProvaExcluirVF(idsExcluir); // (20/12/2026) 51 de 299
   estadoVF.pool = estadoVF.pool.filter(i => !idsExcluir.includes(i.id));
   questaoVfParaExcluir = null;
   vfIrmasParaExcluirVF = [];
@@ -34397,7 +34403,7 @@ function bqFundoChip(c, cores, claro){
   return 'linear-gradient(180deg,' + partes.map(([nome, n]) => { const b = a + n / tot * 100; const t = `${hex(nome)} ${a.toFixed(2)}% ${b.toFixed(2)}%`; a = b; return t; }).join(',') + ')';
 }
 function bqEstado(n){ return n <= 0 ? 'vazio' : (n < BQ_LIMITE_CHEIO ? 'pouco' : 'cheio'); }
-function bqRotuloCap(c){ return c.capitulo === 'doc' ? 'doc' : String(c.capitulo); }
+function bqRotuloCap(c){ const k = String(c.capitulo); return k === 'doc' ? 'doc' : (k.startsWith('doc:') ? k.slice(4) : k); }
 
 // agrupa as células do edital escolhido em módulo > publicação, mantendo a
 // ordem em que vieram (a consulta já manda ordenado)
@@ -34562,7 +34568,7 @@ function bqAbrirCapitulo(ev, idx){
   if(ev) ev.stopPropagation();
   const c = bqDados?.celulas?.[idx];
   if(!c) return;
-  const sub = c.capitulo === 'doc' ? 'Documento único' : (/^\d+$/.test(String(c.capitulo)) ? 'Capítulo ' + c.capitulo : String(c.capitulo));
+  const sub = String(c.capitulo).startsWith('doc') ? 'Documento único' : (/^\d+$/.test(String(c.capitulo)) ? 'Capítulo ' + c.capitulo : String(c.capitulo));
   bqMostrarPainel(bqHtmlPainel(c.publicacao, sub, bqSomar([c])), ev && ev.currentTarget);
 }
 function bqAbrirPublicacao(ev, iPub){
@@ -34650,7 +34656,7 @@ const VF_PRE_PROVA_ATUALIZAR = '<svg viewBox="0 0 24 24" fill="none" stroke="cur
 
 function vfPreProvaMarcarVelhoVF(){ vfPreProvaUltimaCargaVF = 0; if(typeof vfPreProvaMapaUltimaCargaVF !== 'undefined') vfPreProvaMapaUltimaCargaVF = 0; } // (v374) o mapa também reconta
 function vfPreProvaAvisarVF(texto){
-  try{ vfMostrarAvisoVF(texto, 'Pré-prova'); }catch(e){ alert(texto); }
+  try{ vfMostrarAvisoVF(texto, 'Projeto 2 weeks'); }catch(e){ alert(texto); }
   try{ sb.from('diagnostico_cliente_vf').insert({versao: VERSAO_APP, aparelho: navigator.userAgent, contexto: 'pre-prova', total_ms: 0, marcas: [{m: 'erro', x: String(texto).slice(0, 300)}]}).then(() => {}); }catch(e){}
 }
 
@@ -34732,7 +34738,7 @@ function vfRenderizarBotaoPreProvaVF(){
     const resp = h.respostas || 0, meta = h.meta_dia || 800;
     el.innerHTML = `<button type="button" class="card-inicio pp-botao" onclick="trocarAba('pre-prova')">
       <span class="pp-botao-icone">${VF_PRE_PROVA_ICONE}</span>
-      <span class="pp-botao-texto"><span class="pp-botao-titulo" style="display:block">Pré-prova</span><span class="pp-botao-sub" style="display:block">Mapa da matéria</span></span>
+      <span class="pp-botao-texto"><span class="pp-botao-titulo" style="display:block">Projeto 2 weeks</span><span class="pp-botao-sub" style="display:block">Mapa da matéria</span></span>
       <span class="pp-botao-num"><b>${resp.toLocaleString('pt-BR')}</b><span>de ${meta.toLocaleString('pt-BR')} hoje</span></span>
       <span class="pp-botao-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
     </button>`;
@@ -34750,7 +34756,7 @@ function vfRenderizarBotaoPreProvaVF(){
   const faltam = dia ? (dia.faltam || 0) : 0;
   el.innerHTML = `<button type="button" class="card-inicio pp-botao" onclick="trocarAba('pre-prova')">
     <span class="pp-botao-icone">${VF_PRE_PROVA_ICONE}</span>
-    <span class="pp-botao-texto"><span class="pp-botao-titulo" style="display:block">Pré-prova</span><span class="pp-botao-sub" style="display:block">${dia ? 'Dia ' + dia.dia : escapeHtml(d.plano.nome || '')}</span></span>
+    <span class="pp-botao-texto"><span class="pp-botao-titulo" style="display:block">Projeto 2 weeks</span><span class="pp-botao-sub" style="display:block">${dia ? 'Dia ' + dia.dia : escapeHtml(d.plano.nome || '')}</span></span>
     <span class="pp-botao-num">${faltam > 0 ? `<b>${faltam}</b><span>card${faltam === 1 ? '' : 's'} hoje</span>` : '<b style="font-size:var(--fs-d)">zerado</b><span>dia em dia</span>'}</span>
     <span class="pp-botao-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
   </button>`;
@@ -34787,7 +34793,7 @@ function vfHtmlTelaPreProvaVF(){
   const d = vfPreProvaDadosVF;
   const carregando = vfPreProvaCarregandoVF || (vfPreProvaAbaVF === 'mapa' && vfPreProvaMapaCarregandoVF);
   const botaoAtualizar = `<button class="pq-flash-atualizar${carregando ? ' girando' : ''}" onclick="vfAtualizarTelaPreProvaVF()" aria-label="Atualizar">${VF_PRE_PROVA_ATUALIZAR}</button>`;
-  const topo = `<div class="bq-topo"><div><h2 class="bq-titulo">Pré-prova</h2><p class="bq-sub">${d ? escapeHtml(d.plano.nome || '') : 'Plano de revisão da véspera'}</p></div>${botaoAtualizar}</div>`;
+  const topo = `<div class="bq-topo"><div><h2 class="bq-titulo">Projeto 2 weeks</h2><p class="bq-sub">${d ? escapeHtml(d.plano.nome || '') : 'Plano de revisão da véspera'}</p></div>${botaoAtualizar}</div>`;
   if(!d){
     let msg;
     if(carregando || !vfPreProvaCarregouVF && !vfPreProvaErroVF) msg = 'Carregando…';
@@ -34962,7 +34968,7 @@ async function vfAbrirTreinoPreProvaVF(t){
   vfSalvarFiltroNoStorageVF();
   vfPreProvaRespondidosVF = new Set();
   vfTarefaFilaFlashAtivaVF = {id: 'pp:' + chave, rotulo: t.rotulo, cota: t.cota, faltam: t.faltam, cards: new Set(t.cards),
-                              preProva: {pendentes: new Set(t.pendentes), origem: t.origem}};
+                              preProva: {pendentes: new Set(t.pendentes), origem: t.origem, contagem: vfContagemPreProvaDeJSONVF(t.contagem)}};
   vfSalvarTreinoPreProvaVF();
   // daqui pra baixo, o mesmo caminho do "Flash de hoje" (vfComecarTarefaFilaFlashInternoVF)
   if(!vfSessaoAtivaVF){
@@ -35039,7 +35045,7 @@ function vfMostrarFimTipoPreProvaVF(nenhum){
     <p>${msg}</p>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;max-width:420px;margin:12px auto 0">
       <button class="btn-primario" onclick="vfDesligarTipoTreinoPreProvaVF()">Desligar o filtro</button>
-      <button class="btn-secundario" onclick="vfVoltarPreProvaVF()">Voltar à pré-prova</button>
+      <button class="btn-secundario" onclick="vfVoltarPreProvaVF()">Voltar ao Projeto 2 weeks</button>
     </div>
   </div>`;
   document.getElementById('vf-barra-fixa').className = 'vf-barra-fixa hidden'; document.documentElement.style.setProperty('--vf-barra-fixa-altura', '0px');
@@ -35054,7 +35060,7 @@ function vfSalvarTreinoPreProvaVF(){
   try{
     if(!t || !t.preProva || !filtroVF.idsFixosChave){ localStorage.removeItem(VF_PRE_PROVA_CHAVE_TREINO); return; }
     localStorage.setItem(VF_PRE_PROVA_CHAVE_TREINO, JSON.stringify({chave: filtroVF.idsFixosChave, respondidos: [...vfPreProvaRespondidosVF],
-      tarefa: {id: t.id, rotulo: t.rotulo, cota: t.cota, faltam: t.faltam, cards: [...t.cards], pendentes: [...t.preProva.pendentes], origem: t.preProva.origem}}));
+      tarefa: {id: t.id, rotulo: t.rotulo, cota: t.cota, faltam: t.faltam, cards: [...t.cards], pendentes: [...t.preProva.pendentes], origem: t.preProva.origem, contagem: vfContagemPreProvaParaJSONVF(t.preProva.contagem)}}));
   }catch(e){}
 }
 function vfEncerrarTreinoPreProvaVF(){
@@ -35088,7 +35094,7 @@ function vfMostrarFimListaPreProvaVF(){
   // (v375) "Voltar à pré-prova" usa o mesmo caminho do chip (aba e lado certos, recarrega do banco)
   el.innerHTML = `<div style="padding:24px 4px;color:#888;text-align:center">
     <p>Acabou a lista de "${escapeHtml(rot)}": todos os cards dela foram respondidos.</p>
-    <button class="btn-secundario" style="margin-top:10px" onclick="vfVoltarPreProvaVF()">Voltar à pré-prova</button>
+    <button class="btn-secundario" style="margin-top:10px" onclick="vfVoltarPreProvaVF()">Voltar ao Projeto 2 weeks</button>
   </div>`;
 }
 // conta a resposta no chip e na tela, sem ir ao banco. Mesma regra do
@@ -35103,6 +35109,7 @@ function vfContarRespostaPreProvaVF(t, id, acertou){
   const o = pp.origem;
   const novoNoPlano = primeira && (eraPendente || (o.tipo === 'item' && !t.cards.has(id)));
   if(novoNoPlano && t.faltam > 0) t.faltam--;
+  vfContagemPreProvaContarVF(pp, id); // (20/12/2026) X de N e famílias
   const chip = document.getElementById('vf-chip-fila-flash');
   if(chip && chip.lastElementChild) chip.lastElementChild.innerHTML = vfChipFilaFlashTextoVF(t);
   const d = vfPreProvaDadosVF;
@@ -35156,7 +35163,7 @@ document.addEventListener('visibilitychange', () => {
     if(!s || s.chave !== filtroVF.idsFixosChave || !s.tarefa) return;
     vfPreProvaRespondidosVF = new Set(s.respondidos || []);
     vfTarefaFilaFlashAtivaVF = {id: s.tarefa.id, rotulo: s.tarefa.rotulo, cota: s.tarefa.cota, faltam: s.tarefa.faltam, cards: new Set(s.tarefa.cards || []),
-                                preProva: {pendentes: new Set(s.tarefa.pendentes || []), origem: s.tarefa.origem}};
+                                preProva: {pendentes: new Set(s.tarefa.pendentes || []), origem: s.tarefa.origem, contagem: vfContagemPreProvaDeJSONVF(s.tarefa.contagem)}};
   }catch(e){}
 })();
 
@@ -35478,7 +35485,7 @@ function vfHtmlContadorDiaPreProvaVF(){
 function vfHtmlTelaMapaSoPreProvaVF(){
   const carregando = vfPPCarregandoEstrVF || vfPPCarregandoProgVF;
   const desde = vfPPProgressoVF && vfPPProgressoVF.desde ? new Date(vfPPProgressoVF.desde).toLocaleDateString('pt-BR', {day: '2-digit', month: '2-digit'}) : '';
-  const topo = `<div class="bq-topo"><div><h2 class="bq-titulo">Pré-prova</h2><p class="bq-sub">${desde ? 'Mapa da matéria · conta desde ' + desde : 'Mapa da matéria'}</p></div><button class="pq-flash-atualizar${carregando ? ' girando' : ''}" onclick="vfAtualizarTelaPreProvaVF()" aria-label="Atualizar">${VF_PRE_PROVA_ATUALIZAR}</button></div>`;
+  const topo = `<div class="bq-topo"><div><h2 class="bq-titulo">Projeto 2 weeks</h2><p class="bq-sub">${desde ? 'Mapa da matéria · conta desde ' + desde : 'Mapa da matéria'}</p></div><button class="pq-flash-atualizar${carregando ? ' girando' : ''}" onclick="vfAtualizarTelaPreProvaVF()" aria-label="Atualizar">${VF_PRE_PROVA_ATUALIZAR}</button></div>`;
   return topo + vfHtmlContadorDiaPreProvaVF() + vfHtmlMapaPreProvaVF();
 }
 function vfHtmlMapaPreProvaVF(){
@@ -35556,8 +35563,7 @@ function vfCurtoMapaPreProvaVF(t){
   t = String(t || '').trim();
   let m;
   if((m = t.match(/^Regulation\s+(.+)$/i))) return m[1];
-  if((m = t.match(/^(?:Anexo|Annex)\s+(\S+)$/i))) return 'An. ' + m[1];
-  if((m = t.match(/^(?:Appendix|Apêndice)\s+(\S+)$/i))) return 'Ap. ' + m[1];
+  if((m = t.match(/^(?:Appendix|Apêndice)\s+(\S+)$/i))) return 'App. ' + m[1];
   if((m = t.match(/^Parte?\s+(\d+)$/i))) return 'P' + m[1];
   if((m = t.match(/^Módulo\s+(\d+)\s*(.*)$/i))) return ('M' + m[1] + ' ' + m[2]).trim();
   t = t.replace(/\s*\(.*?\)\s*/g, ' ').trim();
@@ -35565,6 +35571,7 @@ function vfCurtoMapaPreProvaVF(t){
   return t;
 }
 function vfRotuloChipMapaPreProvaVF(c){
+  if(c.rotulo_chip) return c.rotulo_chip; // (20/12/2026) rótulo dado no escopo (ex.: A.1045, C.1428)
   const unico = vfEhUnicoMapaPreProvaVF(c);
   // capítulo "Único" vira "doc"; publicação marcada como única mas com capítulos (NORMAM-511) mostra o capítulo
   const capUnico = /^[ÚUúu]nico$/.test(String(c.capitulo || '')) || !c.capitulo;
@@ -35572,7 +35579,8 @@ function vfRotuloChipMapaPreProvaVF(c){
   // (v382) parte de capítulo numerado leva o número junto ("45 P2"); sobra fora das partes = "+"
   if(c.filtro_nome){
     const f = vfCurtoMapaPreProvaVF(c.filtro_nome);
-    return (cap && !f.startsWith(cap + '.') ? cap + ' ' + f : f).trim(); // "2.1–2.8" já diz o capítulo
+    if(!cap) return /^P\d+$/.test(f) ? 'Parte ' + f.slice(1) : f; // sem capítulo cabe "Parte 1" (MARPOL)
+    return (!f.startsWith(cap + '.') ? cap + ' ' + f : f).trim(); // "2.1–2.8" já diz o capítulo
   }
   if(c.resto) return cap ? cap + ' +' : 'outros';
   if(unico && capUnico) return 'doc';
@@ -35591,7 +35599,7 @@ function vfMedirLarguraChipMapaPreProvaVF(){
 }
 function vfInfoChipMapaPreProvaVF(p, c){
   const unicoSemParte = !c.filtro_nome && !c.resto && vfEhUnicoMapaPreProvaVF(c);
-  const nomeCap = unicoSemParte ? '' : vfNomeCapituloMapaPreProvaVF(c);
+  const nomeCap = c.rotulo_chip ? c.rotulo_chip : (unicoSemParte ? '' : vfNomeCapituloMapaPreProvaVF(c));
   return {rotulo: nomeCap ? p.nome + ' · ' + nomeCap : p.nome, nomeCap, marca: vfPreProvaMarcasVF.get(vfChaveMarcaMapaPreProvaVF(c.bib, c.capitulo, c.filtro))};
 }
 function vfHtmlChipMapaPreProvaVF(p, c){
@@ -35738,8 +35746,17 @@ async function vfComecarCapituloMapaPreProvaVF(bib, capitulo, filtro, rotulo){
     const fila = data && Array.isArray(data.fila) ? data.fila : [];
     if(!fila.length){ vfPreProvaAvisarVF(`Nenhum card seu em "${rotulo}".`); return; }
     const pendentes = Array.isArray(data.pendentes) ? data.pendentes : [];
+    // (20/12/2026) famílias: a cada 4 cards, 3 de famílias ainda não vistas (a ordem de prioridade
+    // do servidor - errei mais, etc. - continua valendo dentro de cada grupo)
+    const famDe = new Map();
+    (data.pendentes || []).forEach((id, i) => famDe.set(id, (data.pendentes_fam || [])[i] || null));
+    (data.feitas || []).forEach((id, i) => famDe.set(id, (data.feitas_fam || [])[i] || null));
+    const famsFeitas = new Set(Array.isArray(data.fams_feitas) ? data.fams_feitas : []);
+    const filaEspalhada = vfEspalharFamiliasPreProvaVF(fila, famDe, pendentes.length ? famsFeitas : new Set());
     await vfAbrirTreinoPreProvaVF({
-      rotulo, ids: fila,
+      rotulo, ids: filaEspalhada,
+      contagem: data.feitas_n != null ? {total: Number(data.total) || 0, feitas: Number(data.feitas_n) || 0, familias: Number(data.familias) || 0,
+                 fams: [...famsFeitas], feitosIds: Array.isArray(data.feitas) ? data.feitas : [], famDe: [...famDe]} : null,
       // (v384) o contador mostra "faltam X de <total do capítulo>" (antes o "de" era só o que faltava ao abrir)
       cota: Number(data.total) || fila.length,
       faltam: pendentes.length,
@@ -35748,6 +35765,57 @@ async function vfComecarCapituloMapaPreProvaVF(bib, capitulo, filtro, rotulo){
       origem: {tipo: 'mapa', id: bib + '|' + capitulo + '|' + (filtro || ''), bib, capitulo, filtro: filtro || null, edital: vfPreProvaMapaEditalVF} // (v375) lado do edital, pra voltar nele
     });
   }catch(e){ console.error('Pré-prova (mapa, abrir):', e); vfPreProvaAvisarVF('Não consegui abrir o treino: ' + ((e && e.message) || e)); }
+}
+// (20/12/2026) Ordem do treino do quadrado: a fila já vem em ordem de prioridade; aqui só se
+// intercala por família - nas posições 1, 2 e 3 de cada 4 entra o card mais prioritário de uma
+// família ainda não vista; na 4ª, o mais prioritário de família já vista (se não houver, outro novo).
+// Assim, em 400 cards, 300 são de famílias diferentes enquanto houver família nova.
+function vfEspalharFamiliasPreProvaVF(ids, famDe, jaVistas){
+  const vistas = new Set(jaVistas || []);
+  const resto = ids.slice(), saida = [];
+  const novaIdx = () => resto.findIndex(id => { const f = famDe.get(id); return !f || !vistas.has(f); });
+  const velhaIdx = () => resto.findIndex(id => { const f = famDe.get(id); return f && vistas.has(f); });
+  while(resto.length){
+    const quarta = saida.length % 4 === 3;
+    let i = quarta ? velhaIdx() : novaIdx();
+    if(i < 0) i = quarta ? novaIdx() : velhaIdx();
+    if(i < 0) i = 0;
+    const id = resto.splice(i, 1)[0];
+    const f = famDe.get(id); if(f) vistas.add(f);
+    saida.push(id);
+  }
+  return saida;
+}
+// contagem do quadrado no treino: "X de N · Y% fam."
+function vfContagemPreProvaContarVF(pp, id){
+  const c = pp && pp.contagem;
+  if(!c || c.feitosIds.has(id)) return;
+  c.feitosIds.add(id);
+  c.feitas++;
+  const f = c.famDe.get(id) || (estadoVF && (estadoVF.pool || []).find(q => q.id === id) || {}).chave_familia_trecho;
+  if(f) c.fams.add(f);
+}
+function vfContagemPreProvaExcluirVF(ids){
+  const t = vfTarefaFilaFlashAtivaVF, c = t && t.preProva && t.preProva.contagem;
+  if(!c) return;
+  ids.forEach(id => {
+    if(!c.famDe.has(id)) return; // não é deste quadrado
+    c.famDe.delete(id);
+    c.total = Math.max(0, c.total - 1);
+    if(c.feitosIds.delete(id)) c.feitas = Math.max(0, c.feitas - 1);
+  });
+  const chip = document.getElementById('vf-chip-fila-flash');
+  if(chip && chip.lastElementChild) chip.lastElementChild.innerHTML = vfChipFilaFlashTextoVF(t);
+  vfSalvarTreinoPreProvaVF();
+}
+function vfContagemPreProvaDeJSONVF(x){
+  if(!x) return null;
+  return {total: x.total || 0, feitas: x.feitas || 0, familias: x.familias || 0, fams: new Set(x.fams || []),
+          feitosIds: new Set(x.feitosIds || []), famDe: new Map(x.famDe || [])};
+}
+function vfContagemPreProvaParaJSONVF(c){
+  if(!c) return null;
+  return {total: c.total, feitas: c.feitas, familias: c.familias, fams: [...c.fams], feitosIds: [...c.feitosIds], famDe: [...c.famDe]};
 }
 // resposta num treino aberto pelo Mapa: atualiza a célula do capítulo na hora
 // (v378) no progresso novo (pre_prova_mapa_progresso_vf): feitas/acertos só na
