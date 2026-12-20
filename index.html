@@ -3680,7 +3680,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-18-425';
+const VERSAO_APP = '2026-12-20-426';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -25294,7 +25294,7 @@ function vfRaizNotaVF(nota){
 // deixar algum desatualizado): a próxima vez que uma irmã aparecer, ela
 // relê do banco e já vem com o texto novo
 async function vfAtualizarNotaFamiliaVF(notaId, campos){
-  if(!notaId || String(notaId).startsWith('nova-')) return {error: null}; // ainda sem id real (inserção em voo)
+  if(!notaId || String(notaId).startsWith('nova-') || String(notaId).startsWith('tmp-')) return {error: null}; // ainda sem id real (inserção em voo)
   const {data: linha} = await sb.from('notas_vf').select('id, origem_nota_id').eq('id', notaId).maybeSingle();
   const raiz = (linha && linha.origem_nota_id) || notaId;
   const [r1, r2] = await Promise.all([
@@ -25942,6 +25942,7 @@ async function adicionarNotaVF(){
   // insere na lista JÁ, com um id temporário - não espera o insert voltar
   // pra pessoa ver a nota que acabou de escrever
   const idTemp = `tmp-${Date.now()}`;
+  const questaoDaNotaVF = questaoNotaVfAtual; // a pessoa pode mudar de questão enquanto o insert não volta
   notasVF.add(questaoNotaVfAtual);
   vfNotaPreviewCacheVF.delete(questaoNotaVfAtual); // invalida - a próxima vez que essa questão for vista, busca de novo (agora tem nota nova)
   vfListaNotasCacheVF.delete(questaoNotaVfAtual); // idem - a lista completa também precisa ser buscada de novo na próxima abertura
@@ -25974,7 +25975,30 @@ async function adicionarNotaVF(){
   // troca o id temporário pelo real - reconstrói o item inteiro (o
   // onclick dos botões usa o id, tem que ser regravado com o valor certo)
   delete vfNotasTextoBrutoCacheVF[idTemp];
+  // (20/12/2026, nota duplicada na página) Se a pessoa fixou, marcou mnemônico/bizu ou deu cor
+  // ANTES do insert voltar, isso foi feito no id temporário: o card da página ficava com a nota
+  // "tmp-..." e, ao fixar de novo já com o id real, entrava uma segunda cópia (uma sem selo, outra
+  // com). Agora o que foi feito no temporário passa para o id real, aqui e no banco.
+  const pendentesVF = {};
+  const pilhaVF = vfNotaPreviewCacheVF.get(questaoDaNotaVF);
+  const naPilhaTmpVF = pilhaVF?.find(x => x.id === idTemp);
+  if(naPilhaTmpVF){
+    if(pilhaVF.some(x => x.id === data.id)) vfNotaPreviewCacheVF.set(questaoDaNotaVF, pilhaVF.filter(x => x.id !== idTemp));
+    else naPilhaTmpVF.id = data.id;
+    pendentesVF.fixada = true; pendentesVF.ordem_fixacao = naPilhaTmpVF.ordem_fixacao || 0;
+    data.fixada = true;
+  }
+  if(vfNotasMnemonicoCacheVF[idTemp]){ pendentesVF.eh_mnemonico = true; data.eh_mnemonico = true; if(naPilhaTmpVF) naPilhaTmpVF.eh_mnemonico = true; }
+  if(vfNotasBizuCacheVF[idTemp]){ pendentesVF.eh_bizu = true; data.eh_bizu = true; if(naPilhaTmpVF) naPilhaTmpVF.eh_bizu = true; }
+  if(vfNotasCorCacheVF[idTemp]){ pendentesVF.cor = vfNotasCorCacheVF[idTemp]; data.cor = vfNotasCorCacheVF[idTemp]; if(naPilhaTmpVF) naPilhaTmpVF.cor = data.cor; }
+  delete vfNotasMnemonicoCacheVF[idTemp]; delete vfNotasBizuCacheVF[idTemp]; delete vfNotasCorCacheVF[idTemp];
   if(itemTempEl) itemTempEl.outerHTML = vfHtmlItemNotaVF(data);
+  if(Object.keys(pendentesVF).length){
+    vfListaNotasCacheVF.delete(questaoDaNotaVF);
+    const container = document.getElementById('vf-preview-notas-container');
+    if(container && container.dataset.questaoId === questaoDaNotaVF) vfMontarPreviewNotasVF(container, vfNotaPreviewCacheVF.get(questaoDaNotaVF) || [], questaoDaNotaVF);
+    await sb.from('notas_vf').update(pendentesVF).eq('id', data.id);
+  }
 }
 
 async function excluirNotaVF(notaId){
@@ -26083,7 +26107,7 @@ async function vfAlternarFixarNotaVF(notaId, fixadaAtual){
     // fixadas dessa questão) - some no cache já com esse valor, sem
     // precisar buscar de volta do banco
     ordemFixacao = listaAtual.length ? Math.max(...listaAtual.map(n => n.ordem_fixacao || 0)) + 1 : 0;
-    vfNotaPreviewCacheVF.set(questaoNotaVfAtual, [...listaAtual, {id: notaId, texto: textoDaNota, ordem_fixacao: ordemFixacao, cor: vfNotasCorCacheVF[notaId] || null, eh_mnemonico: !!vfNotasMnemonicoCacheVF[notaId], eh_bizu: !!vfNotasBizuCacheVF[notaId]}]);
+    vfNotaPreviewCacheVF.set(questaoNotaVfAtual, [...listaAtual.filter(n => n.id !== notaId), {id: notaId, texto: textoDaNota, ordem_fixacao: ordemFixacao, cor: vfNotasCorCacheVF[notaId] || null, eh_mnemonico: !!vfNotasMnemonicoCacheVF[notaId], eh_bizu: !!vfNotasBizuCacheVF[notaId]}]);
     notasFixadasVF.add(questaoNotaVfAtual);
   }else{
     const novaLista = listaAtual.filter(n => n.id !== notaId);
@@ -26093,6 +26117,7 @@ async function vfAlternarFixarNotaVF(notaId, fixadaAtual){
   vfListaNotasCacheVF.delete(questaoNotaVfAtual); // invalida - o campo "fixada" mudou dentro da lista completa também
   renderizarItemVF(); // preview na página atualiza na hora, sem esperar o banco
 
+  if(String(notaId).startsWith('tmp-')) return; // nota ainda sem id real: adicionarNotaVF grava quando o insert voltar
   if(vaiFixar){
     await sb.from('notas_vf').update({fixada: true, ordem_fixacao: ordemFixacao}).eq('id', notaId);
   }else{
