@@ -3683,7 +3683,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-20-431';
+const VERSAO_APP = '2026-12-20-433';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -35573,17 +35573,23 @@ function vfRotuloChipMapaPreProvaVF(c){
   if(c.rotulo_chip) return c.rotulo_chip; // (20/12/2026) rótulo dado no escopo (ex.: A.1045, C.1428)
   const unico = vfEhUnicoMapaPreProvaVF(c);
   // capítulo "Único" vira "doc"; publicação marcada como única mas com capítulos (NORMAM-511) mostra o capítulo
-  const capUnico = /^[ÚUúu]nico$/.test(String(c.capitulo || '')) || !c.capitulo;
-  const cap = capUnico ? '' : vfCurtoMapaPreProvaVF(c.capitulo);
+  const capUnico = /^([ÚUúu]nico|doc(:.*)?)$/.test(String(c.capitulo || '')) || !c.capitulo;
+  const en = c.idioma === 'en'; // (20/12/2026) publicação em inglês: Chapter, Part, Module, Appendix
+  let cap = capUnico ? '' : vfCurtoMapaPreProvaVF(c.capitulo);
+  // (20/12/2026) publicação que já diz o capítulo no nome ("… · Capítulo 45"): as partes ficam só "Parte 1", "Parte 2"
+  if(cap && (c.filtro_nome || c.resto) && new RegExp('(Capítulo|Chapter)\\s+' + cap.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$').test(String(c.publicacao || ''))) cap = '';
   // (v382) parte de capítulo numerado leva o número junto ("45 P2"); sobra fora das partes = "+"
   if(c.filtro_nome){
-    const f = vfCurtoMapaPreProvaVF(c.filtro_nome);
-    if(!cap) return /^P\d+$/.test(f) ? 'Parte ' + f.slice(1) : f; // sem capítulo cabe "Parte 1" (MARPOL)
+    let f = vfCurtoMapaPreProvaVF(c.filtro_nome);
+    let m;
+    if((m = String(c.filtro_nome).match(/^Módulo\s+(\d+)\s*(.*)$/i))) f = ((en ? 'Module ' : 'Módulo ') + m[1] + ' ' + m[2]).trim();
+    else if(en && /^Apêndices?$/i.test(String(c.filtro_nome).trim())) f = 'Appendix';
+    if(!cap) return /^P\d+$/.test(f) ? (en ? 'Part ' : 'Parte ') + f.slice(1) : f; // sem capítulo cabe "Parte 1" (MARPOL)
     return (!f.startsWith(cap + '.') ? cap + ' ' + f : f).trim(); // "2.1–2.8" já diz o capítulo
   }
   if(c.resto) return cap ? cap + ' +' : 'outros';
-  if(unico && capUnico) return '\u00a0';
-  if(/^\d+$/.test(cap)) return 'Capítulo ' + cap; // (20/12/2026) capítulo numerado por extenso // (20/12/2026) documento único: sem rótulo (espaço só pra manter a altura)
+  if(capUnico) return '\u00a0'; // (20/12/2026) documento único: sem rótulo (espaço só pra manter a altura)
+  if(/^\d+$/.test(cap)) return (en ? 'Chapter ' : 'Capítulo ') + cap; // (20/12/2026) capítulo numerado por extenso
   return cap;
 }
 // largura única dos quadrados: a maior entre um 100% / 100% e o rótulo "Capítulo 00", medida na fonte atual
