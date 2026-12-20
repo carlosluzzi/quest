@@ -1705,6 +1705,9 @@ html[data-tema="escuro"] .bq-chip.pp-grad.pp-p-medio{color:var(--pp-mapa-txt-for
 /* (v380) todo chip já nasce com a largura de "XX%" (não muda quando o acerto aparece) */
 .bq-chip.pp-chip .bq-chip-n{display:block;min-width:2.3em;text-align:center}
 .bq-chip.pp-chip .bq-chip-n:empty{height:0;overflow:hidden}
+/* (20/12/2026) todos os quadrados com a largura de um 100%/100% (medida em vfMedirLarguraChipMapaPreProvaVF); rótulo curto, cortado com … se ainda passar */
+.bq-chip.pp-chip{width:var(--pp-chip-w,auto)}
+.bq-chip.pp-chip .bq-chip-cap{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .bq-chip.pp-chip{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 /* (v385) legenda com os mesmos ícones */
 .pp-leg-ico{display:inline-flex;align-items:center;gap:4px}.pp-leg-ico .pp-ico{width:13px;height:13px}
@@ -3680,7 +3683,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-20-426';
+const VERSAO_APP = '2026-12-20-427';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -34716,6 +34719,7 @@ function vfModulosDoDiaPreProvaVF(dia){
 // ---------- render ----------
 function vfRenderizarPreProvaVF(){
   vfRenderizarBotaoPreProvaVF();
+  vfMedirLarguraChipMapaPreProvaVF();
   const raiz = document.getElementById('pp-raiz');
   if(raiz && !document.getElementById('aba-pre-prova').classList.contains('hidden')) raiz.innerHTML = vfHtmlTelaPreProvaVF();
 }
@@ -35544,13 +35548,46 @@ function vfHtmlMapaPreProvaVF(){
 // (v385) ícones dos dois números do chip: olho = famílias cobertas; visto = acerto
 const VF_PP_ICO_FAM = '<svg class="pp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const VF_PP_ICO_AC = '<svg class="pp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+// (20/12/2026) Rótulo curto: todo quadrado tem a mesma largura (a de "100%"), então o rótulo
+// tem de caber nela. O nome completo continua no painel e no title.
+// "Regulation V/19" → "V/19"; "Anexo A" → "An. A"; "Appendix E" → "Ap. E"; "Parte 2"/"Part 2" → "P2";
+// "Módulo 1 ★" → "M1 ★"; "Capítulos 1 a 3"/"5.1 a 5.6" → "1–3"/"5.1–5.6"; parênteses saem.
+function vfCurtoMapaPreProvaVF(t){
+  t = String(t || '').trim();
+  let m;
+  if((m = t.match(/^Regulation\s+(.+)$/i))) return m[1];
+  if((m = t.match(/^(?:Anexo|Annex)\s+(\S+)$/i))) return 'An. ' + m[1];
+  if((m = t.match(/^(?:Appendix|Apêndice)\s+(\S+)$/i))) return 'Ap. ' + m[1];
+  if((m = t.match(/^Parte?\s+(\d+)$/i))) return 'P' + m[1];
+  if((m = t.match(/^Módulo\s+(\d+)\s*(.*)$/i))) return ('M' + m[1] + ' ' + m[2]).trim();
+  t = t.replace(/\s*\(.*?\)\s*/g, ' ').trim();
+  if((m = t.match(/^(?:Capítulos?\s+)?([\d.]+)\s+a\s+([\d.]+)$/i))) return m[1] + '–' + m[2];
+  return t;
+}
 function vfRotuloChipMapaPreProvaVF(c){
   const unico = vfEhUnicoMapaPreProvaVF(c);
-  // (v382) parte de capítulo numerado leva o número junto ("45 · Parte 2"); sobra fora das partes = "outros"
-  if(c.filtro_nome) return unico ? c.filtro_nome : String(c.capitulo || '') + ' · ' + c.filtro_nome;
-  if(c.resto) return unico ? 'outros' : String(c.capitulo || '') + ' · outros';
-  if(unico) return 'doc';
-  return String(c.capitulo || '');
+  // capítulo "Único" vira "doc"; publicação marcada como única mas com capítulos (NORMAM-511) mostra o capítulo
+  const capUnico = /^[ÚUúu]nico$/.test(String(c.capitulo || '')) || !c.capitulo;
+  const cap = capUnico ? '' : vfCurtoMapaPreProvaVF(c.capitulo);
+  // (v382) parte de capítulo numerado leva o número junto ("45 P2"); sobra fora das partes = "+"
+  if(c.filtro_nome){
+    const f = vfCurtoMapaPreProvaVF(c.filtro_nome);
+    return (cap && !f.startsWith(cap + '.') ? cap + ' ' + f : f).trim(); // "2.1–2.8" já diz o capítulo
+  }
+  if(c.resto) return cap ? cap + ' +' : 'outros';
+  if(unico && capUnico) return 'doc';
+  return cap;
+}
+// largura única dos quadrados: a de um quadrado 100% / 100%, medida na fonte atual
+function vfMedirLarguraChipMapaPreProvaVF(){
+  const t = document.createElement('button');
+  t.className = 'bq-chip pp-chip';
+  t.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;width:auto';
+  t.innerHTML = `<span class="bq-chip-cap">0</span><span class="bq-chip-n pp-chip-fam">${VF_PP_ICO_FAM}100%</span><span class="pp-chip-ac">${VF_PP_ICO_AC}100%</span>`;
+  document.body.appendChild(t);
+  const w = Math.ceil(t.getBoundingClientRect().width);
+  t.remove();
+  if(w > 0) document.documentElement.style.setProperty('--pp-chip-w', w + 'px');
 }
 function vfInfoChipMapaPreProvaVF(p, c){
   const unicoSemParte = !c.filtro_nome && !c.resto && vfEhUnicoMapaPreProvaVF(c);
