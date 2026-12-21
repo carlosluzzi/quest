@@ -1705,6 +1705,7 @@ html[data-tema="escuro"] .bq-chip.pp-grad.pp-p-medio{color:var(--pp-mapa-txt-for
 /* (v380) todo chip já nasce com a largura de "XX%" (não muda quando o acerto aparece) */
 .bq-chip.pp-chip .bq-chip-n{display:block;min-width:2.3em;text-align:center}
 .bq-chip.pp-chip .bq-chip-n:empty{height:0;overflow:hidden}
+.pp-chip-fam-ico .pp-ico{width:1em;height:1em;display:inline-block;vertical-align:-0.15em;margin-right:3px} /* (21/12/2026) olho no contador do treino */
 /* (20/12/2026) todos os quadrados com a largura de um 100%/100% (medida em vfMedirLarguraChipMapaPreProvaVF); rótulo curto, cortado com … se ainda passar */
 .bq-chip.pp-chip{width:var(--pp-chip-w,auto);padding-left:5px;padding-right:5px}
 .bq-chip.pp-chip .bq-chip-cap{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}
@@ -3683,7 +3684,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-20-452';
+const VERSAO_APP = '2026-12-21-453';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -21418,7 +21419,7 @@ function vfChipFilaFlashTextoVF(t){
   const c = t.preProva && t.preProva.contagem;
   if(c){ // (20/12/2026) treino do quadrado: feitos de total + famílias cobertas
     const pct = c.familias ? Math.min(100, Math.round(c.fams.size / c.familias * 100)) : 0;
-    return `<span class="pq-chip-n">${c.feitas}</span> de ${c.total} · ${pct}% fam.`;
+    return `<span class="pq-chip-n">${c.feitas}</span> de ${c.total} · <span class="pp-chip-fam-ico">${VF_PP_ICO_FAM}</span>${pct}%`; // (21/12/2026) olho = famílias cobertas
   }
   return t.faltam > 0 ? `<span class="pq-chip-n">${t.faltam}</span> de ${t.cota}` : 'zerado';
 }
@@ -35828,7 +35829,7 @@ async function vfComecarCapituloMapaPreProvaVF(bib, capitulo, filtro, rotulo){
     (data.pendentes || []).forEach((id, i) => famDe.set(id, (data.pendentes_fam || [])[i] || null));
     (data.feitas || []).forEach((id, i) => famDe.set(id, (data.feitas_fam || [])[i] || null));
     const famsFeitas = new Set(Array.isArray(data.fams_feitas) ? data.fams_feitas : []);
-    const filaEspalhada = vfEspalharFamiliasPreProvaVF(fila, famDe, pendentes.length ? famsFeitas : new Set());
+    const filaEspalhada = fila; // (21/12/2026) a regra de 3 em 4 famílias novas foi desligada a pedido; vfEspalharFamiliasPreProvaVF fica guardada
     await vfAbrirTreinoPreProvaVF({
       rotulo, ids: filaEspalhada,
       contagem: data.feitas_n != null ? {total: Number(data.total) || 0, feitas: Number(data.feitas_n) || 0, familias: Number(data.familias) || 0,
