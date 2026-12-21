@@ -3683,7 +3683,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-20-442';
+const VERSAO_APP = '2026-12-20-443';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -35231,7 +35231,7 @@ let vfPPErroEstrVF = '', vfPPErroProgVF = '';
 let vfPPUltimoProgVF = 0;
 let vfPPScrollVF = null;          // rolagem da tela ao abrir um treino pelo mapa (volta no mesmo lugar)
 const VF_PP_ESTR_VALIDADE_MS = 10 * 60 * 1000;
-function vfPPChaveLSVF(tipo){ return 'pq_pp_mapa_' + (tipo === 'estr' ? 'estr4' : tipo === 'prog' ? 'prog3' : tipo) + '_' + ((usuarioAtual && usuarioAtual.id) || 'x'); } // (v382) estr2: estrutura com as partes dos capítulos numerados; (20/12/2026) estr4/prog2: rótulos, idioma e jogo zerado
+function vfPPChaveLSVF(tipo){ return 'pq_pp_mapa_' + (tipo === 'estr' ? 'estr4' : tipo === 'prog' ? 'prog4' : tipo) + '_' + ((usuarioAtual && usuarioAtual.id) || 'x'); } // (v382) estr2: estrutura com as partes dos capítulos numerados; (20/12/2026) estr4/prog2: rótulos, idioma e jogo zerado
 function vfPPDiaHojeVF(){ return vfChaveDiaLocalVF(new Date()); }
 function vfPPHojeVazioVF(){ return {respostas: 0, cards: 0, acertos: 0, tempo_ms: 0, tempo_real_ms: 0, ultima_real: null, primeira: null, ultima: null, meta_dia: 800}; }
 // upload/edição de flash (vfQuestoesVfEscritaVF) e exclusão: a estrutura (totais por capítulo) muda
@@ -35344,12 +35344,13 @@ async function vfPPCarregarProgressoVF(){
   vfPPUltimoProgVF = Date.now();
   vfRenderizarPreProvaVF();
   try{
-    const [{data, error}, rm, realHoje] = await Promise.all([
+    const [{data, error}, rm] = await Promise.all([
       sb.rpc('pre_prova_mapa_progresso_vf', {p_hoje: vfPPHojeISOVF()}),
-      Promise.resolve(sb.rpc('pre_prova_mapa_marcas_vf')).catch(err => ({data: null, error: err})),
-      vfPPTempoRealHojeVF().catch(() => null)
+      Promise.resolve(sb.rpc('pre_prova_mapa_marcas_vf')).catch(err => ({data: null, error: err}))
     ]);
     if(error) throw error;
+    // (20/12/2026) o tempo do dia também só conta a partir do início do projeto
+    const realHoje = await vfPPTempoRealHojeVF(data && data.desde).catch(() => null);
     if(!data) throw new Error('o banco não devolveu o progresso');
     vfPPProgressoVF = {desde: data.desde, porChave: new Map((data.celulas || []).map(c => [vfChaveMarcaMapaPreProvaVF(c.bib, c.capitulo, c.filtro), c])),
                        hoje: data.hoje || vfPPHojeVazioVF(), dia: vfPPDiaHojeVF()};
@@ -35384,10 +35385,12 @@ function vfPPPassoRealVF(anteriorIso, agoraMs, tempoMs){
   const gap = Number.isFinite(ant) ? agoraMs - ant : NaN;
   return (Number.isFinite(gap) && gap >= 0 && gap <= VF_PP_PAUSA_MS) ? gap : Math.max(0, Number(tempoMs) || 0);
 }
-async function vfPPTempoRealHojeVF(){
+async function vfPPTempoRealHojeVF(desde){
   if(!usuarioAtual || !usuarioAtual.id) return null;
+  const inicioDia = vfPPHojeISOVF();
+  const aPartir = desde && Date.parse(desde) > Date.parse(inicioDia) ? new Date(desde).toISOString() : inicioDia;
   const {data, error} = await buscarTudoPaginadoVF(() => sb.from('log_respostas_vf').select('respondida_em, tempo_ms')
-    .eq('usuario_id', usuarioAtual.id).gte('respondida_em', vfPPHojeISOVF()).order('respondida_em', {ascending: true}));
+    .eq('usuario_id', usuarioAtual.id).gte('respondida_em', aPartir).order('respondida_em', {ascending: true}));
   if(error || !Array.isArray(data)) return null;
   let ms = 0, ultima = null;
   data.forEach(l => { ms += vfPPPassoRealVF(ultima, Date.parse(l.respondida_em), l.tempo_ms); ultima = l.respondida_em; });
