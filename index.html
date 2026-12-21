@@ -3683,7 +3683,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-20-450';
+const VERSAO_APP = '2026-12-20-451';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -35602,7 +35602,7 @@ function vfRotuloChipMapaPreProvaVF(c){
   // capítulo "Único" vira "doc"; publicação marcada como única mas com capítulos (NORMAM-511) mostra o capítulo
   const capUnico = /^([ÚUúu]nico|doc(:.*)?)$/.test(String(c.capitulo || '')) || !c.capitulo;
   const en = c.idioma === 'en'; // (20/12/2026) publicação em inglês: Chapter, Part, Module, Appendix
-  const palavra = c.rotulo_capitulo === 'Section' ? 'Section' : (en ? 'Chapter' : 'Capítulo'); // Ship Resistance and Flow e PNA: Section
+  const palavra = c.rotulo_capitulo === 'Section' ? 'Section' : (en ? 'Chapter' : (c.rotulo_capitulo === 'Título' ? 'Título' : 'Capítulo')); // Ship Resistance and Flow e PNA: Section
   let cap = capUnico ? '' : vfCurtoMapaPreProvaVF(c.capitulo);
   // (20/12/2026) publicação que já diz o capítulo no nome ("… · Capítulo 45"): as partes ficam só "Parte 1", "Parte 2"
   if(cap && (c.filtro_nome || c.resto) && new RegExp('(Capítulo|Chapter)\\s+' + cap.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$').test(String(c.publicacao || ''))) cap = '';
