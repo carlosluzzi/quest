@@ -1706,7 +1706,7 @@ html[data-tema="escuro"] .bq-chip.pp-grad.pp-p-medio{color:var(--pp-mapa-txt-for
 .bq-chip.pp-chip .bq-chip-n{display:block;min-width:2.3em;text-align:center}
 .bq-chip.pp-chip .bq-chip-n:empty{height:0;overflow:hidden}
 /* (20/12/2026) todos os quadrados com a largura de um 100%/100% (medida em vfMedirLarguraChipMapaPreProvaVF); rótulo curto, cortado com … se ainda passar */
-.bq-chip.pp-chip{width:var(--pp-chip-w,auto)}
+.bq-chip.pp-chip{width:var(--pp-chip-w,auto);padding-left:5px;padding-right:5px}
 .bq-chip.pp-chip .bq-chip-cap{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .bq-chip.pp-chip{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 /* (v385) legenda com os mesmos ícones */
@@ -3683,7 +3683,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-20-449';
+const VERSAO_APP = '2026-12-20-450';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -35627,17 +35627,20 @@ function vfRotuloChipMapaPreProvaVF(c){
 }
 // largura única dos quadrados: a maior entre um 100% / 100% e o rótulo "Capítulo 00", medida na fonte atual
 function vfMedirLarguraChipMapaPreProvaVF(){
-  // (20/12/2026) a maior entre o 100%/100% e os rótulos mais compridos do mapa
+  // (20/12/2026) a largura do pior caso de verdade: mede os rótulos que existem no mapa
+  // (e o 100%/100%) e usa o maior, sem folga de modelo
+  const rotulos = new Set(['Capítulo 00']);
+  try{ (typeof vfPPCelulasVF === 'function' ? vfPPCelulasVF() : []).forEach(c => rotulos.add(vfRotuloChipMapaPreProvaVF(c))); }catch(e){}
+  const t = document.createElement('button');
+  t.className = 'bq-chip pp-chip';
+  t.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;width:auto';
+  document.body.appendChild(t);
   let w = 0;
-  ['Capítulo 00', 'SOLAS V/23', 'Appendix E', 'Module 2 ☆', 'Section 00'].forEach(rot => {
-    const t = document.createElement('button');
-    t.className = 'bq-chip pp-chip';
-    t.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;width:auto';
-    t.innerHTML = `<span class="bq-chip-cap" style="max-width:none">${rot}</span><span class="bq-chip-n pp-chip-fam">${VF_PP_ICO_FAM}100%</span><span class="pp-chip-ac">${VF_PP_ICO_AC}100%</span>`;
-    document.body.appendChild(t);
+  rotulos.forEach(rot => {
+    t.innerHTML = `<span class="bq-chip-cap" style="max-width:none">${escapeHtml(rot)}</span><span class="bq-chip-n pp-chip-fam">${VF_PP_ICO_FAM}100%</span><span class="pp-chip-ac">${VF_PP_ICO_AC}100%</span>`;
     w = Math.max(w, Math.ceil(t.getBoundingClientRect().width));
-    t.remove();
   });
+  t.remove();
   if(w > 0) document.documentElement.style.setProperty('--pp-chip-w', w + 'px');
 }
 function vfInfoChipMapaPreProvaVF(p, c){
