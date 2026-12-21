@@ -3683,7 +3683,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-20-445';
+const VERSAO_APP = '2026-12-20-446';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -35231,7 +35231,7 @@ let vfPPErroEstrVF = '', vfPPErroProgVF = '';
 let vfPPUltimoProgVF = 0;
 let vfPPScrollVF = null;          // rolagem da tela ao abrir um treino pelo mapa (volta no mesmo lugar)
 const VF_PP_ESTR_VALIDADE_MS = 10 * 60 * 1000;
-function vfPPChaveLSVF(tipo){ return 'pq_pp_mapa_' + (tipo === 'estr' ? 'estr4' : tipo === 'prog' ? 'prog4' : tipo) + '_' + ((usuarioAtual && usuarioAtual.id) || 'x'); } // (v382) estr2: estrutura com as partes dos capítulos numerados; (20/12/2026) estr4/prog2: rótulos, idioma e jogo zerado
+function vfPPChaveLSVF(tipo){ return 'pq_pp_mapa_' + (tipo === 'estr' ? 'estr5' : tipo === 'prog' ? 'prog4' : tipo) + '_' + ((usuarioAtual && usuarioAtual.id) || 'x'); } // (v382) estr2: estrutura com as partes dos capítulos numerados; (20/12/2026) estr4/prog2: rótulos, idioma e jogo zerado
 function vfPPDiaHojeVF(){ return vfChaveDiaLocalVF(new Date()); }
 function vfPPHojeVazioVF(){ return {respostas: 0, cards: 0, acertos: 0, tempo_ms: 0, tempo_real_ms: 0, ultima_real: null, primeira: null, ultima: null, meta_dia: 800}; }
 // upload/edição de flash (vfQuestoesVfEscritaVF) e exclusão: a estrutura (totais por capítulo) muda
@@ -35611,7 +35611,9 @@ function vfRotuloChipMapaPreProvaVF(c){
     let m;
     if((m = String(c.filtro_nome).match(/^Módulo\s+(\d+)\s*(.*)$/i))) f = ((en ? 'Module ' : 'Módulo ') + m[1] + ' ' + m[2]).trim();
     else if(en && /^Apêndices?$/i.test(String(c.filtro_nome).trim())) f = 'Appendix';
-    else if(en && /^Capítulos\b/i.test(String(c.filtro_nome).trim())) f = 'Chapters'; // Circ.1053: "Capítulos 1 a 3" 
+    else if(en && /^Capítulos\b/i.test(String(c.filtro_nome).trim())) f = 'Chapters'; // Circ.1053 e CIS
+    else if(en && /^Seção Geral$/i.test(String(c.filtro_nome).trim())) f = 'General'; // CIS
+    else if(en && /^Seção Médica$/i.test(String(c.filtro_nome).trim())) f = 'Medical'; // CIS
     if(!cap) return /^P\d+$/.test(f) ? (en ? 'Part ' : 'Parte ') + f.slice(1) : f; // sem capítulo cabe "Parte 1" (MARPOL)
     // (20/12/2026) capítulo dividido: todo quadrado leva só o capítulo ("Capítulo 8" três vezes,
     // "Section 5" duas); a parte ou o trecho (Parte 2, 5.1 a 5.6) aparece no balão ao tocar
@@ -35619,7 +35621,7 @@ function vfRotuloChipMapaPreProvaVF(c){
   }
   if(c.resto) return cap ? (/^\d+$/.test(cap) ? palavra + ' ' + cap : cap) : 'outros';
   if(capUnico) return 'doc'; // documento único (20/12/2026: o Carlos tirou e pediu de volta)
-  if(/^\d+$/.test(cap)) return palavra + ' ' + cap; // (20/12/2026) capítulo numerado por extenso
+  if(/^(\d+|[IVXLC]+)$/.test(cap)) return palavra + ' ' + cap; // também romano (Tribunal Marítimo: Capítulo I) // (20/12/2026) capítulo numerado por extenso
   return cap;
 }
 // largura única dos quadrados: a maior entre um 100% / 100% e o rótulo "Capítulo 00", medida na fonte atual
