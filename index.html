@@ -3683,7 +3683,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-20-446';
+const VERSAO_APP = '2026-12-20-447';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -35538,6 +35538,7 @@ function vfHtmlMapaPreProvaVF(){
   const lado = vfPreProvaMapaEditalVF;
   const mods = vfAgruparMapaPreProvaVF(cels, lado);
   vfPreProvaMapaPubsVF = [];
+  vfPreProvaMapaPubListaVF = []; // (20/12/2026) publicações do mapa, pro balão ao tocar no nome
   const blocos = mods.map(m => {
     const km = 'mm:' + lado + ':' + m.nome;
     const aberto = vfPreProvaAbertasVF.has(km);
@@ -35552,7 +35553,7 @@ function vfHtmlMapaPreProvaVF(){
         const chips = p.caps.map(c => (vfPreProvaMapaSoFaltaVF && c.total > 0 && c.feitas >= c.total) ? '' : vfHtmlChipMapaPreProvaVF(p, c)).join('');
         if(vfPreProvaMapaSoFaltaVF && !chips) return '';
         return `<div class="bq-pub">
-          <div class="bq-pub-cab"><span class="bq-pub-nome" style="cursor:default">${escapeHtml(p.nome)}</span><span class="bq-pub-total">${sp.total ? `${fmt(sp.feitas)} de ${fmt(sp.total)}` : 'sem flash'}</span></div>
+          <div class="bq-pub-cab"><span class="bq-pub-nome" role="button" tabindex="0" style="cursor:pointer" onclick="vfAbrirPainelPubMapaVF(${vfPreProvaMapaPubListaVF.push(p) - 1}, this)">${escapeHtml(p.nome)}</span>${sp.total ? '' : '<span class="bq-pub-total">sem flash</span>'}</div>
           <div class="bq-chips">${chips}</div>
         </div>`;
       }).join('');
@@ -35717,6 +35718,36 @@ document.addEventListener('click', e => {
 document.addEventListener('contextmenu', e => { if(vfChipMapaDoEventoVF(e)) e.preventDefault(); }, true); // nada de menu de contexto no chip
 document.addEventListener('selectstart', e => { if(vfChipMapaDoEventoVF(e)) e.preventDefault(); }, true);
 
+// (20/12/2026) tocar no nome da publicação: balão com o total dela (antes era o "X de Y" à direita)
+let vfPreProvaMapaPubListaVF = [];
+function vfAbrirPainelPubMapaVF(i, ancora){
+  const p = vfPreProvaMapaPubListaVF[i];
+  if(!p) return;
+  const cs = p.caps || [];
+  const soma = k => cs.reduce((a, c) => a + (Number(c[k]) || 0), 0);
+  const total = soma('total'), feitas = soma('feitas'), acertos = soma('acertos');
+  const fam = soma('familias'), famF = soma('familias_feitas');
+  const tempo = cs.reduce((a, c) => a + (Number(c.tempo_real_ms != null ? c.tempo_real_ms : c.tempo_ms) || 0), 0);
+  const resp = soma('respostas');
+  const comFlash = cs.filter(c => (c.total || 0) > 0);
+  const pct = (n, d) => d ? Math.round(n / d * 100) + '%' : '0%';
+  const fmt = n => Number(n || 0).toLocaleString('pt-BR');
+  const linha = (rot, val, cls) => `<div class="bq-p-tipo"><span>${rot}</span><b${cls ? ` class="${cls}"` : ''}>${val}</b></div>`;
+  const linhas = [
+    linha('Cards feitos', `${fmt(feitas)} de ${fmt(total)} (${pct(feitas, total)})`),
+    linha('Famílias cobertas', fam ? `${fmt(famF)} de ${fmt(fam)} (${pct(famF, fam)})` : '–'),
+    linha('Acerto', feitas ? `${fmt(acertos)} de ${fmt(feitas)} (${pct(acertos, feitas)})` : '–', feitas && acertos / feitas < 0.7 ? 'pp-acerto-baixo' : ''),
+    linha('Tempo total', feitas ? vfPPFmtTempoVF(tempo) : '–'),
+    linha('Tempo por card', vfPPTempoPorCardVF({tempo_real_ms: tempo, respostas: resp})),
+    linha('Quadrados começados', `${comFlash.filter(c => (c.feitas || 0) > 0).length} de ${comFlash.length}`)
+  ];
+  const html = `<div class="bq-p-cab">
+      <div style="min-width:0"><div class="bq-p-titulo">${escapeHtml(p.nome)}</div></div>
+      <button type="button" class="bq-p-fechar" onclick="bqFecharPainel()" title="Fechar"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    </div>
+    <div style="margin-top:12px">${linhas.join('')}</div>`;
+  bqMostrarPainel(html, ancora);
+}
 // ---------- painel do chip (mesmo painel/balão da aba Banco de questões) ----------
 function vfAbrirPainelChipMapaVF(i, ancora){
   const x = vfPreProvaMapaPubsVF[i];
