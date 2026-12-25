@@ -1705,6 +1705,15 @@ html[data-tema="escuro"] .bq-chip.pp-grad.pp-p-medio{color:var(--pp-mapa-txt-for
 /* (v380) todo chip já nasce com a largura de "XX%" (não muda quando o acerto aparece) */
 .bq-chip.pp-chip .bq-chip-n{display:block;min-width:2.3em;text-align:center}
 .bq-chip.pp-chip .bq-chip-n:empty{height:0;overflow:hidden}
+/* (25/12/2026) Projeto 2 weeks: linha "Extras por família" no painel do capítulo */
+.pp-p-extras{margin-top:12px;display:flex;flex-direction:column;gap:6px;font-size:13px;color:#888}
+.pp-p-extras>div{display:flex;flex-wrap:wrap;gap:4px}
+.pp-p-extras button{flex:1 1 0;min-width:0;padding:5px 0;border:1px solid #e0ddd6;border-radius:7px;background:#fff;color:#777;font:inherit;cursor:pointer}
+.pp-p-extras button.ativo{border-color:#B23A34;color:#B23A34;background:#FBF1EF}
+.pp-volta{font-size:13px;color:#999;margin-top:2px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.pp-volta a{color:#999;text-decoration:none;cursor:pointer}
+#bq-painel .pp-volta-x{display:none}
+.pp-volta button{border:1px solid #e0ddd6;background:#fff;color:#777;border-radius:7px;padding:2px 9px;font:inherit;font-size:12px;cursor:pointer}
 .pp-chip-fam-ico .pp-ico{width:1em;height:1em;display:inline-block;vertical-align:-0.15em;margin-right:3px} /* (21/12/2026) olho no contador do treino */
 /* (20/12/2026) todos os quadrados com a largura de um 100%/100% (medida em vfMedirLarguraChipMapaPreProvaVF); rótulo curto, cortado com … se ainda passar */
 .bq-chip.pp-chip{width:var(--pp-chip-w,auto);padding-left:5px;padding-right:5px}
@@ -3684,7 +3693,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-21-453';
+const VERSAO_APP = '2026-12-25-454';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -34969,7 +34978,7 @@ async function vfAbrirTreinoPreProvaVF(t){
   vfSalvarFiltroNoStorageVF();
   vfPreProvaRespondidosVF = new Set();
   vfTarefaFilaFlashAtivaVF = {id: 'pp:' + chave, rotulo: t.rotulo, cota: t.cota, faltam: t.faltam, cards: new Set(t.cards),
-                              preProva: {pendentes: new Set(t.pendentes), origem: t.origem, contagem: vfContagemPreProvaDeJSONVF(t.contagem)}};
+                              preProva: {pendentes: new Set(t.pendentes), origem: t.origem, contagem: vfContagemPreProvaDeJSONVF(t.contagem), sobras: (t.sobras || []).slice()}};
   vfSalvarTreinoPreProvaVF();
   // daqui pra baixo, o mesmo caminho do "Flash de hoje" (vfComecarTarefaFilaFlashInternoVF)
   if(!vfSessaoAtivaVF){
@@ -35061,7 +35070,7 @@ function vfSalvarTreinoPreProvaVF(){
   try{
     if(!t || !t.preProva || !filtroVF.idsFixosChave){ localStorage.removeItem(VF_PRE_PROVA_CHAVE_TREINO); return; }
     localStorage.setItem(VF_PRE_PROVA_CHAVE_TREINO, JSON.stringify({chave: filtroVF.idsFixosChave, respondidos: [...vfPreProvaRespondidosVF],
-      tarefa: {id: t.id, rotulo: t.rotulo, cota: t.cota, faltam: t.faltam, cards: [...t.cards], pendentes: [...t.preProva.pendentes], origem: t.preProva.origem, contagem: vfContagemPreProvaParaJSONVF(t.preProva.contagem)}}));
+      tarefa: {id: t.id, rotulo: t.rotulo, cota: t.cota, faltam: t.faltam, cards: [...t.cards], pendentes: [...t.preProva.pendentes], origem: t.preProva.origem, contagem: vfContagemPreProvaParaJSONVF(t.preProva.contagem), sobras: t.preProva.sobras || []}}));
   }catch(e){}
 }
 function vfEncerrarTreinoPreProvaVF(){
@@ -35092,11 +35101,39 @@ function vfEscolherProximaIdsFixosVF(pool, agoraMs, contadorGlobal){
 function vfMostrarFimListaPreProvaVF(){
   const el = document.getElementById('vf-conteudo');
   const rot = filtroVF.idsFixosRotulo || 'esse trecho';
+  // (25/12/2026) treino do quadrado com irmãos que ficaram de fora: aviso de 100% das famílias
+  const t = vfTarefaFilaFlashAtivaVF, pp = t && t.preProva;
+  const sobras = pp && pp.origem && pp.origem.tipo === 'mapa' ? (pp.sobras || []).filter(id => !vfPreProvaRespondidosVF.has(id)) : [];
+  if(sobras.length){
+    const c = pp.contagem;
+    const fam = c ? `${c.fams.size} de ${c.familias}` : '';
+    el.innerHTML = `<div style="padding:24px 4px;color:#888;text-align:center">
+      <p>Você viu todas as famílias de "${escapeHtml(rot)}"${fam ? ` (${fam})` : ''}. Ficaram ${sobras.length} ${sobras.length === 1 ? 'cartão irmão' : 'cartões irmãos'} de fora.</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;max-width:420px;margin:12px auto 0">
+        <button class="btn-secundario" onclick="vfVoltarPreProvaVF()">Finalizar</button>
+        <button class="btn-primario" onclick="vfContinuarIrmaosPreProvaVF()">Continuar nos irmãos</button>
+      </div>
+    </div>`;
+    return;
+  }
   // (v375) "Voltar à pré-prova" usa o mesmo caminho do chip (aba e lado certos, recarrega do banco)
   el.innerHTML = `<div style="padding:24px 4px;color:#888;text-align:center">
     <p>Acabou a lista de "${escapeHtml(rot)}": todos os cards dela foram respondidos.</p>
     <button class="btn-secundario" style="margin-top:10px" onclick="vfVoltarPreProvaVF()">Voltar ao Projeto 2 weeks</button>
   </div>`;
+}
+// (25/12/2026) "Continuar nos irmãos": as sobras viram a lista fixa (na ordem do banco, sem cota)
+function vfContinuarIrmaosPreProvaVF(){
+  const t = vfTarefaFilaFlashAtivaVF, pp = t && t.preProva;
+  if(!pp) return;
+  const ids = (pp.sobras || []).filter(id => !vfPreProvaRespondidosVF.has(id));
+  pp.sobras = [];
+  if(!ids.length){ vfMostrarFimListaPreProvaVF(); return; }
+  filtroVF.idsFixos = ids;
+  filtroVF.idsFixosChave = (filtroVF.idsFixosChave || 'pp') + ':irmaos';
+  vfSalvarFiltroNoStorageVF();
+  vfSalvarTreinoPreProvaVF();
+  recarregarPoolEContinuarVF();
 }
 // conta a resposta no chip e na tela, sem ir ao banco. Mesma regra do
 // servidor: "feitas" = cards distintos respondidos desde a criação do plano
@@ -35164,7 +35201,7 @@ document.addEventListener('visibilitychange', () => {
     if(!s || s.chave !== filtroVF.idsFixosChave || !s.tarefa) return;
     vfPreProvaRespondidosVF = new Set(s.respondidos || []);
     vfTarefaFilaFlashAtivaVF = {id: s.tarefa.id, rotulo: s.tarefa.rotulo, cota: s.tarefa.cota, faltam: s.tarefa.faltam, cards: new Set(s.tarefa.cards || []),
-                                preProva: {pendentes: new Set(s.tarefa.pendentes || []), origem: s.tarefa.origem, contagem: vfContagemPreProvaDeJSONVF(s.tarefa.contagem)}};
+                                preProva: {pendentes: new Set(s.tarefa.pendentes || []), origem: s.tarefa.origem, contagem: vfContagemPreProvaDeJSONVF(s.tarefa.contagem), sobras: s.tarefa.sobras || []}};
   }catch(e){}
 })();
 
@@ -35339,6 +35376,104 @@ async function vfPPCarregarEstruturaVF(){
   }
 }
 function vfPPHojeISOVF(){ const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).toISOString(); }
+// ---------- (25/12/2026) voltas: "Volta N · desde DD/MM", Nova volta, Desfazer e histórico ----------
+var vfPPVoltasVF = null, vfPPCarregandoVoltasVF = false;
+async function vfPPCarregarVoltasVF(){
+  if(vfPPCarregandoVoltasVF) return;
+  vfPPCarregandoVoltasVF = true;
+  try{
+    const {data, error} = await sb.rpc('pre_prova_voltas_vf');
+    if(error) throw error;
+    vfPPVoltasVF = Array.isArray(data) ? data : [];
+  }catch(e){ console.warn('Projeto 2 weeks (voltas):', e); }
+  finally{ vfPPCarregandoVoltasVF = false; vfRenderizarPreProvaVF(); }
+}
+function vfPPVoltaAtualVF(){ return (vfPPVoltasVF || []).find(v => v.atual) || null; }
+function vfPPDataCurtaVF(iso){ return iso ? new Date(iso).toLocaleDateString('pt-BR', {day: '2-digit', month: '2-digit'}) : '–'; }
+function vfHtmlVoltaPreProvaVF(){
+  const v = vfPPVoltaAtualVF();
+  if(!v) return '';
+  return `<div class="pp-volta"><a role="button" tabindex="0" onclick="vfPPHistoricoVoltasVF(this)">Volta ${v.volta} · desde ${vfPPDataCurtaVF(v.desde)}</a>${v.pode_desfazer ? `<button type="button" onclick="vfPPPerguntarDesfazerVoltaVF(this)">Desfazer</button>` : ''}<button type="button" onclick="vfPPPerguntarNovaVoltaVF(this)">Nova volta</button></div>`;
+}
+function vfPPCabPainelVF(titulo){
+  return `<div class="bq-p-cab"><div style="min-width:0"><div class="bq-p-titulo">${escapeHtml(titulo)}</div></div><button type="button" class="bq-p-fechar" onclick="bqFecharPainel()" title="Fechar"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>`;
+}
+function vfPPPerguntarNovaVoltaVF(ancora){
+  const v = vfPPVoltaAtualVF();
+  if(!v) return;
+  const fmt = n => Number(n || 0).toLocaleString('pt-BR');
+  const famTot = (typeof vfPPCelulasVF === 'function' ? vfPPCelulasVF() : []).reduce((a, c) => a + (Number(c.familias) || 0), 0);
+  const linha = (rot, val) => `<div class="bq-p-tipo"><span>${rot}</span><b>${val}</b></div>`;
+  const feitas = v.feitas || 0;
+  bqMostrarPainel(`${vfPPCabPainelVF('Fechar a volta ' + v.volta)}
+    <div style="margin-top:12px">
+      ${linha('Famílias vistas', `${fmt(v.familias_feitas)}${famTot ? ' de ' + fmt(famTot) : ''}`)}
+      ${linha('Cartões feitos', fmt(feitas))}
+      ${linha('Acerto', feitas ? `${fmt(v.acertos)} de ${fmt(feitas)} (${Math.round((v.acertos || 0) / feitas * 100)}%)` : '–')}
+    </div>
+    <div class="bq-p-buraco" style="margin-top:10px">Zera a contagem da aba (famílias, cartões, acerto e tempo). Respostas, erros, favoritos, exclusões e "Fui mal" continuam.</div>
+    <div class="pp-p-botoes">
+      <button type="button" class="btn-secundario" onclick="bqFecharPainel()">Cancelar</button>
+      <button type="button" class="btn-primario" onclick="vfPPNovaVoltaVF()">Zerar e começar a volta ${v.volta + 1}</button>
+    </div>`, ancora);
+}
+function vfPPPerguntarDesfazerVoltaVF(ancora){
+  const v = vfPPVoltaAtualVF();
+  if(!v) return;
+  bqMostrarPainel(`${vfPPCabPainelVF('Desfazer a volta ' + v.volta)}
+    <div class="bq-p-buraco" style="margin-top:12px">A aba volta a contar a volta ${v.volta - 1}, como estava antes de zerar.</div>
+    <div class="pp-p-botoes">
+      <button type="button" class="btn-secundario" onclick="bqFecharPainel()">Cancelar</button>
+      <button type="button" class="btn-primario" onclick="vfPPDesfazerVoltaVF()">Desfazer</button>
+    </div>`, ancora);
+}
+// depois de trocar de volta: o treino da aba guardado no aparelho é descartado e a aba recarrega do banco
+function vfPPRecarregarDepoisDaVoltaVF(){
+  const t = vfTarefaFilaFlashAtivaVF;
+  if(t && t.preProva && t.preProva.origem && t.preProva.origem.tipo === 'mapa'){
+    vfTarefaFilaFlashAtivaVF = null;
+    if(Array.isArray(filtroVF.idsFixos)){ delete filtroVF.idsFixos; delete filtroVF.idsFixosChave; delete filtroVF.idsFixosRotulo; vfSalvarFiltroNoStorageVF(); }
+  }
+  vfEncerrarTreinoPreProvaVF();
+  try{ localStorage.removeItem(vfPPChaveLSVF('prog')); }catch(e){}
+  vfPPProgressoVF = null;
+  vfPPCarregarEstruturaVF();
+  vfPPCarregarProgressoVF();
+  vfPPCarregarVoltasVF();
+}
+async function vfPPNovaVoltaVF(){
+  bqFecharPainel();
+  try{
+    const {data, error} = await sb.rpc('pre_prova_nova_volta_vf');
+    if(error) throw error;
+    if(!data || !data.ok) throw new Error('o banco não abriu a volta nova');
+    vfPPRecarregarDepoisDaVoltaVF();
+  }catch(e){ console.error('Projeto 2 weeks (nova volta):', e); vfPreProvaAvisarVF('Não consegui começar a volta nova: ' + ((e && e.message) || e)); }
+}
+async function vfPPDesfazerVoltaVF(){
+  bqFecharPainel();
+  try{
+    const {data, error} = await sb.rpc('pre_prova_desfazer_volta_vf');
+    if(error) throw error;
+    if(!data || !data.ok){ vfPreProvaAvisarVF('Não deu para desfazer' + (data && data.motivo ? ' (' + data.motivo + ')' : '') + '.'); vfPPCarregarVoltasVF(); return; }
+    vfPPRecarregarDepoisDaVoltaVF();
+  }catch(e){ console.error('Projeto 2 weeks (desfazer volta):', e); vfPreProvaAvisarVF('Não consegui desfazer: ' + ((e && e.message) || e)); }
+}
+function vfPPHistoricoVoltasVF(ancora){
+  const vs = (vfPPVoltasVF || []).slice().reverse();
+  const fmt = n => Number(n || 0).toLocaleString('pt-BR');
+  const itens = vs.map(v => {
+    const feitas = v.feitas || 0;
+    return `<div style="padding:8px 0;border-top:1px solid #eee">
+      <div style="font-weight:600;color:#333">Volta ${v.volta}${v.atual ? ' (atual)' : ''}</div>
+      <div class="bq-p-tipo"><span>Período</span><b>${vfPPDataCurtaVF(v.desde)} a ${v.ate ? vfPPDataCurtaVF(v.ate) : 'hoje'}</b></div>
+      <div class="bq-p-tipo"><span>Famílias</span><b>${fmt(v.familias_feitas)}</b></div>
+      <div class="bq-p-tipo"><span>Cartões</span><b>${fmt(feitas)}</b></div>
+      <div class="bq-p-tipo"><span>Acerto</span><b>${feitas ? Math.round((v.acertos || 0) / feitas * 100) + '%' : '–'}</b></div>
+    </div>`;
+  }).join('');
+  bqMostrarPainel(`${vfPPCabPainelVF('Voltas')}<div style="margin-top:8px">${itens || '<div class="bq-p-buraco">Nenhuma volta ainda.</div>'}</div>`, ancora);
+}
 async function vfPPCarregarProgressoVF(){
   if(vfPPCarregandoProgVF) return;
   vfPPCarregandoProgVF = true; vfPPErroProgVF = '';
@@ -35361,6 +35496,7 @@ async function vfPPCarregarProgressoVF(){
       vfPPProgressoVF.hoje.ultima_real = realHoje.ultima;
     }
     vfPPSalvarProgressoVF();
+    if(!vfPPCarregandoVoltasVF) vfPPCarregarVoltasVF(); // (25/12/2026) a linha "Volta N · desde"
     if(rm && rm.error) vfPreProvaMarcasErroVF = (rm.error && rm.error.message) || 'erro de rede';
     else{
       vfPreProvaMarcasErroVF = '';
@@ -35511,7 +35647,7 @@ function vfHtmlTotalPreProvaVF(){
 function vfHtmlTelaMapaSoPreProvaVF(){
   const carregando = vfPPCarregandoEstrVF || vfPPCarregandoProgVF;
   const desde = vfPPProgressoVF && vfPPProgressoVF.desde ? new Date(vfPPProgressoVF.desde).toLocaleDateString('pt-BR', {day: '2-digit', month: '2-digit'}) : '';
-  const topo = `<div class="bq-topo"><div><h2 class="bq-titulo">Projeto 2 weeks</h2><p class="bq-sub">Mapa da matéria</p></div><button class="pq-flash-atualizar${carregando ? ' girando' : ''}" onclick="vfAtualizarTelaPreProvaVF()" aria-label="Atualizar">${VF_PRE_PROVA_ATUALIZAR}</button></div>`;
+  const topo = `<div class="bq-topo"><div><h2 class="bq-titulo">Projeto 2 weeks</h2><p class="bq-sub">Mapa da matéria</p>${vfHtmlVoltaPreProvaVF()}</div><button class="pq-flash-atualizar${carregando ? ' girando' : ''}" onclick="vfAtualizarTelaPreProvaVF()" aria-label="Atualizar">${VF_PRE_PROVA_ATUALIZAR}</button></div>`;
   return topo + vfHtmlContadorDiaPreProvaVF() + vfHtmlMapaPreProvaVF();
 }
 function vfHtmlMapaPreProvaVF(){
@@ -35779,6 +35915,7 @@ function vfAbrirPainelChipMapaVF(i, ancora){
     </div>
     <div style="margin-top:12px">${linhas.join('')}</div>
     ${info.marca ? `<div class="bq-p-buraco pp-p-mal">Marcado como "fui mal" em ${dataMarca}.</div>` : ''}
+    ${vfHtmlExtrasPainelVF()}
     <div class="pp-p-botoes">
       <button type="button" class="btn-secundario" onclick="vfMarcarFuiMalMapaVF(${i}, ${info.marca ? 'false' : 'true'})">${info.marca ? 'Tirar marca' : 'Fui mal'}</button>
       <button type="button" class="btn-primario" onclick="bqFecharPainel();vfComecarCapituloMapaIdxPreProvaVF(${i})">Treinar</button>
@@ -35818,7 +35955,7 @@ function vfComecarCapituloMapaIdxPreProvaVF(i){
 }
 async function vfComecarCapituloMapaPreProvaVF(bib, capitulo, filtro, rotulo){
   try{
-    const {data, error} = await sb.rpc('pre_prova_mapa_cards_vf', {p_bib: bib, p_capitulo: capitulo, p_filtro: filtro || null});
+    const {data, error} = await sb.rpc('pre_prova_mapa_cards_v2_vf', {p_bib: bib, p_capitulo: capitulo, p_filtro: filtro || null}); // (25/12/2026) v2: com o grupo de cada cartão
     if(error) throw error;
     const fila = data && Array.isArray(data.fila) ? data.fila : [];
     if(!fila.length){ vfPreProvaAvisarVF(`Nenhum card seu em "${rotulo}".`); return; }
@@ -35829,9 +35966,10 @@ async function vfComecarCapituloMapaPreProvaVF(bib, capitulo, filtro, rotulo){
     (data.pendentes || []).forEach((id, i) => famDe.set(id, (data.pendentes_fam || [])[i] || null));
     (data.feitas || []).forEach((id, i) => famDe.set(id, (data.feitas_fam || [])[i] || null));
     const famsFeitas = new Set(Array.isArray(data.fams_feitas) ? data.fams_feitas : []);
-    const filaEspalhada = fila; // (21/12/2026) a regra de 3 em 4 famílias novas foi desligada a pedido; vfEspalharFamiliasPreProvaVF fica guardada
+    // (25/12/2026) teto de cartões extras por família (escolha "Extras por família" do painel)
+    const montada = vfMontarListaExtrasPreProvaVF(data, vfPPExtrasEscolhaVF());
     await vfAbrirTreinoPreProvaVF({
-      rotulo, ids: filaEspalhada,
+      rotulo, ids: montada.lista, sobras: montada.sobras,
       contagem: data.feitas_n != null ? {total: Number(data.total) || 0, feitas: Number(data.feitas_n) || 0, familias: Number(data.familias) || 0,
                  fams: [...famsFeitas], feitosIds: Array.isArray(data.feitas) ? data.feitas : [], famDe: [...famDe]} : null,
       // (v384) o contador mostra "faltam X de <total do capítulo>" (antes o "de" era só o que faltava ao abrir)
@@ -35842,6 +35980,113 @@ async function vfComecarCapituloMapaPreProvaVF(bib, capitulo, filtro, rotulo){
       origem: {tipo: 'mapa', id: bib + '|' + capitulo + '|' + (filtro || ''), bib, capitulo, filtro: filtro || null, edital: vfPreProvaMapaEditalVF} // (v375) lado do edital, pra voltar nele
     });
   }catch(e){ console.error('Pré-prova (mapa, abrir):', e); vfPreProvaAvisarVF('Não consegui abrir o treino: ' + ((e && e.message) || e)); }
+}
+// (25/12/2026) Projeto 2 weeks: lista do treino do quadrado com teto de cartões extras por família.
+// Entrada: o retorno de pre_prova_mapa_cards_v2_vf e p (0 a 0,5) ou 'todos'.
+// Saída: {lista, sobras, modo}. "extra" = cartão de família já coberta; "prioritário" = grupo 1 ou 2.
+function vfHashFixoPreProvaVF(s){ // sorteio fixo: o mesmo id dá sempre o mesmo número
+  let h = 2166136261;
+  for(let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+function vfMontarListaExtrasPreProvaVF(data, p){
+  const fila = Array.isArray(data && data.fila) ? data.fila : [];
+  const pend = Array.isArray(data && data.pendentes) ? data.pendentes : [];
+  if(p === 'todos') return {lista: fila.slice(), sobras: [], modo: 'todos'};
+  if(!pend.length) return {lista: fila.slice(), sobras: [], modo: 'so_feitas'}; // fila só de feitas: serve como hoje
+  const famDe = new Map(), grupoDe = new Map();
+  pend.forEach((id, i) => {
+    famDe.set(id, (data.pendentes_fam || [])[i] || null);
+    const g = Number((data.pendentes_grupo || [])[i]);
+    grupoDe.set(id, g >= 1 && g <= 4 ? g : 4);
+  });
+  const famsFeitas = Array.isArray(data.fams_feitas) ? data.fams_feitas : [];
+  const familias = Number(data.familias) || 0;
+  const cobertaAntes = new Set(famsFeitas);
+  if(familias && cobertaAntes.size >= familias) return {lista: pend.slice(), sobras: [], modo: 'irmaos'}; // já em 100%
+  const prio = id => grupoDe.get(id) <= 2;
+  // passo 1: famílias novas (N) e lista de espera (E), na ordem do banco
+  const cob = new Set(cobertaAntes), N = [], E = [];
+  pend.forEach(id => {
+    const f = famDe.get(id);
+    if(!f || !cob.has(f)){ N.push(id); if(f) cob.add(f); }
+    else E.push(id);
+  });
+  // passo 2: quantos extras cabem
+  const extrasFeitos = Math.max(0, (Number(data.feitas_n) || 0) - famsFeitas.length);
+  const meta = Math.max(0, Math.round(p * familias) - extrasFeitos);
+  const Epri = E.filter(prio), Ecom = E.filter(id => !prio(id));
+  const nComuns = Math.min(Ecom.length, Math.max(0, meta - Epri.length));
+  const K = Epri.length + nComuns;
+  // passo 3: posições
+  const C = Math.max(2, Math.min(15, Math.floor(N.length / 4)));
+  const D = Math.max(3, Math.min(20, Math.floor(familias / 2)));
+  const vagas = []; // em quantos cartões de N a vaga k vence
+  if(K > 0){
+    const passo = (N.length - C) / K;
+    for(let k = 0; k < K; k++){
+      const nominal = C + passo * (k + 0.5);
+      const ref = N[Math.min(N.length - 1, Math.max(0, Math.round(nominal) - 1))] || String(k);
+      const j = (vfHashFixoPreProvaVF(ref + ':' + k) % 3) - 1; // -1, 0 ou +1
+      vagas.push(Math.max(C, Math.min(N.length, Math.round(nominal) + j)));
+    }
+    vagas.sort((a, b) => a - b);
+  }
+  const lista = [], ultimaPos = new Map(); // família → posição do último cartão dela na lista
+  const espPri = Epri.slice(), espCom = Ecom.slice();
+  let comunsPostos = 0, nPostos = 0, vagaIdx = 0, cobertasAte = cobertaAntes.size;
+  // (d) distância até o último irmão; a família tem de já estar coberta (sessão anterior conta como longe)
+  const longeOk = id => {
+    const f = famDe.get(id);
+    if(!f) return true;
+    const u = ultimaPos.get(f);
+    if(u === undefined) return cobertaAntes.has(f);
+    return lista.length - u >= D;
+  };
+  const por = id => { const f = famDe.get(id); if(f) ultimaPos.set(f, lista.length); lista.push(id); };
+  const tentarVaga = () => {
+    let i = espPri.findIndex(longeOk);
+    if(i >= 0){ por(espPri.splice(i, 1)[0]); return true; }
+    if(comunsPostos >= nComuns) return false;
+    if(extrasFeitos + comunsPostos + 1 > p * cobertasAte) return false; // trava (g)
+    let melhor = -1, melhorU = Infinity;
+    espCom.forEach((id, k) => {
+      if(!longeOk(id)) return;
+      const f = famDe.get(id); const u = f && ultimaPos.has(f) ? ultimaPos.get(f) : -1; // de sessão anterior = há mais tempo
+      if(u < melhorU){ melhorU = u; melhor = k; }
+    });
+    if(melhor < 0) return false;
+    por(espCom.splice(melhor, 1)[0]); comunsPostos++; return true;
+  };
+  N.forEach(id => {
+    const f = famDe.get(id);
+    por(id); nPostos++;
+    if(f && !cobertaAntes.has(f)) cobertasAte++;
+    // no máximo um extra depois de cada cartão novo (nunca dois extras seguidos); vaga que não deu fica para o próximo
+    if(vagaIdx < vagas.length && nPostos >= vagas[vagaIdx] && tentarVaga()) vagaIdx++;
+  });
+  espPri.forEach(id => por(id)); // (h) prioritários que sobraram vão para o fim
+  return {lista, sobras: espCom.slice(), modo: 'extras', meta, C, D, K};
+}
+// escolha de "Extras por família" (por usuário, no aparelho): 0 a 50% ou 'todos'; padrão 30%
+function vfPPExtrasOpcoesVF(){ return ['0', '10', '20', '30', '40', '50', 'todos']; }
+function vfPPExtrasChaveVF(){ return 'pq_pp_extras:' + ((usuarioAtual && usuarioAtual.id) || 'anon'); }
+function vfPPExtrasValorVF(){
+  let v = null;
+  try{ v = localStorage.getItem(vfPPExtrasChaveVF()); }catch(e){}
+  return vfPPExtrasOpcoesVF().includes(v) ? v : '30';
+}
+function vfPPExtrasEscolhaVF(){ const v = vfPPExtrasValorVF(); return v === 'todos' ? 'todos' : Number(v) / 100; }
+function vfPPEscolherExtrasVF(v, el){
+  if(!vfPPExtrasOpcoesVF().includes(v)) return;
+  try{ localStorage.setItem(vfPPExtrasChaveVF(), v); }catch(e){}
+  const linha = el && el.closest('.pp-p-extras');
+  if(linha) linha.querySelectorAll('button').forEach(b => b.classList.toggle('ativo', b.dataset.v === v));
+}
+function vfHtmlExtrasPainelVF(){
+  const atual = vfPPExtrasValorVF();
+  return `<div class="pp-p-extras"><span>Extras por família</span><div>${vfPPExtrasOpcoesVF().map(v =>
+    `<button type="button" data-v="${v}" class="${v === atual ? 'ativo' : ''}" onclick="vfPPEscolherExtrasVF('${v}', this)">${v === 'todos' ? 'todos' : v + '%'}</button>`).join('')}</div></div>`;
 }
 // (20/12/2026) Ordem do treino do quadrado: a fila já vem em ordem de prioridade; aqui só se
 // intercala por família - nas posições 1, 2 e 3 de cada 4 entra o card mais prioritário de uma
@@ -35875,12 +36120,23 @@ function vfContagemPreProvaContarVF(pp, id){
 function vfContagemPreProvaExcluirVF(ids){
   const t = vfTarefaFilaFlashAtivaVF, c = t && t.preProva && t.preProva.contagem;
   if(!c) return;
+  let mexeu = false;
   ids.forEach(id => {
     if(!c.famDe.has(id)) return; // não é deste quadrado
     c.famDe.delete(id);
     c.total = Math.max(0, c.total - 1);
     if(c.feitosIds.delete(id)) c.feitas = Math.max(0, c.feitas - 1);
+    mexeu = true;
   });
+  // (25/12/2026) famílias refeitas com a regra do banco: total = famílias com cartão não excluído;
+  // coberta = tem cartão não excluído respondido na volta
+  if(mexeu){
+    c.familias = new Set([...c.famDe.values()].filter(Boolean)).size;
+    c.fams = new Set([...c.feitosIds].map(id => c.famDe.get(id)).filter(Boolean));
+  }
+  const fora = new Set(ids); // a lista e as sobras perdem o excluído
+  if(t.preProva.sobras) t.preProva.sobras = t.preProva.sobras.filter(id => !fora.has(id));
+  if(Array.isArray(filtroVF.idsFixos)){ filtroVF.idsFixos = filtroVF.idsFixos.filter(id => !fora.has(id)); vfSalvarFiltroNoStorageVF(); }
   const chip = document.getElementById('vf-chip-fila-flash');
   if(chip && chip.lastElementChild) chip.lastElementChild.innerHTML = vfChipFilaFlashTextoVF(t);
   vfSalvarTreinoPreProvaVF();
