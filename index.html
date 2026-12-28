@@ -3699,7 +3699,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-28-461';
+const VERSAO_APP = '2026-12-28-462';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -4253,7 +4253,8 @@ window.addEventListener('DOMContentLoaded', async ()=>{
   }
   const {data:{session}} = await sb.auth.getSession();
   if(session){
-    await posLogin(undefined, undefined, session.user);
+    try{ await posLogin(undefined, undefined, session.user); }
+    catch(e){ console.error('Abertura (posLogin):', e); mostrarAvisoSemConexaoSplash(); } // (28/12/2026) nunca o logo parado
   }else{
     document.getElementById('view-splash').classList.add('hidden');
     document.getElementById('view-login').classList.remove('hidden');
@@ -4274,15 +4275,19 @@ function toggleSenhaVisivel(inputId, btn){
 async function entrar(){
   const email = document.getElementById('login-email').value.trim();
   const senha = document.getElementById('login-senha').value;
-  const {data, error} = await sb.auth.signInWithPassword({email, password:senha});
   const erroEl = document.getElementById('login-erro');
+  let data, error;
+  try{ ({data, error} = await sb.auth.signInWithPassword({email, password:senha})); }
+  catch(e){ error = e; }
   if(error){
-    erroEl.textContent = 'Email ou senha incorretos.';
+    // (28/12/2026) erro de rede não é senha errada
+    erroEl.textContent = ehErroDeRedeVF(error) ? 'Sem conexão, tente de novo.' : 'Email ou senha incorretos.';
     erroEl.classList.remove('hidden');
     return;
   }
   erroEl.classList.add('hidden');
-  await posLogin(undefined, undefined, data.user);
+  try{ await posLogin(undefined, undefined, data.user); }
+  catch(e){ console.error('Login (posLogin):', e); mostrarAvisoSemConexaoSplash(); }
 }
 
 let conviteAtual = null;
@@ -4293,7 +4298,11 @@ async function processarConvite(id){
   document.getElementById('login-form-entrar').classList.add('hidden');
   document.getElementById('login-form-convite').classList.remove('hidden');
 
-  const {data: convite} = await sb.from('convites').select('*').eq('id', id).single();
+  const {data: convite, error: erroConvite} = await sb.from('convites').select('*').eq('id', id).single();
+  if(erroConvite && ehErroDeRedeVF(erroConvite)){ // (28/12/2026) sem rede não é link inválido
+    document.getElementById('saudacao-convite').textContent = 'Sem conexão, tente de novo.';
+    return;
+  }
   if(!convite || convite.usado){
     document.getElementById('saudacao-convite').textContent = 'Esse link de convite não é válido ou já foi usado. Pede um link novo pra quem te convidou.';
     return; // campos-convite continua escondido, só aparece a mensagem
@@ -4333,7 +4342,7 @@ async function cadastrarComConvite(){
       if(error.message.toLowerCase().includes('already registered') || error.message.toLowerCase().includes('user already')){
         erroEl.textContent = 'Esse email já tem uma conta criada (provavelmente de uma tentativa anterior que não finalizou). Volta pra tela de login e entra normal com esse email e a senha que você criou.';
       }else{
-        erroEl.textContent = 'Erro ao cadastrar: ' + error.message;
+        erroEl.textContent = ehErroDeRedeVF(error) ? 'Sem conexão, tente de novo.' : 'Erro ao cadastrar: ' + error.message;
       }
       erroEl.classList.remove('hidden');
       return;
@@ -4349,9 +4358,10 @@ async function cadastrarComConvite(){
     // marca o convite como usado, vinculado ao novo usuário
     await sb.from('convites').update({usado:true, usuario_id: data.user.id, usado_em: new Date().toISOString()}).eq('id', conviteAtual.id);
 
-    await posLogin(conviteAtual.apelido, conviteAtual.nome_completo, data.user);
+    try{ await posLogin(conviteAtual.apelido, conviteAtual.nome_completo, data.user); }
+    catch(e){ console.error('Convite (posLogin):', e); mostrarAvisoSemConexaoSplash(); return; }
   }catch(e){
-    erroEl.textContent = 'Erro inesperado ao cadastrar: ' + (e?.message || e);
+    erroEl.textContent = ehErroDeRedeVF(e) ? 'Sem conexão, tente de novo.' : 'Erro inesperado ao cadastrar: ' + (e?.message || e);
     erroEl.classList.remove('hidden');
   }finally{
     btnEl.disabled = false;
@@ -4385,7 +4395,8 @@ async function definirSenha(){
     erroEl.classList.remove('hidden');
     return;
   }
-  await posLogin(nome, undefined, data.user);
+  try{ await posLogin(nome, undefined, data.user); }
+  catch(e){ console.error('Definir senha (posLogin):', e); mostrarAvisoSemConexaoSplash(); }
 }
 
 function atualizarAvatarUI(){
@@ -4541,6 +4552,24 @@ async function sair(){
   location.reload();
 }
 
+// (28/12/2026) erro de rede (fetch falhou, sem resposta) - diferente de erro do banco ou de senha
+function ehErroDeRedeVF(e){
+  if(!e) return false;
+  if(typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+  const msg = String((e && (e.message || e.details)) || e);
+  return e.name === 'AuthRetryableFetchError' || e instanceof TypeError
+    || /failed to fetch|networkerror|load failed|network request failed|fetch failed|network error/i.test(msg);
+}
+// (28/12/2026) aviso no próprio splash (mesmo visual do aviso de biblioteca que não carregou): nunca o logo parado
+function mostrarAvisoSemConexaoSplash(){
+  const splash = document.getElementById('view-splash');
+  if(!splash) return;
+  ['view-login', 'view-onboarding', 'view-instalar-app'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
+  splash.classList.remove('hidden');
+  splash.querySelectorAll('.loading-bar, .pq-aviso-splash').forEach(el => el.remove());
+  splash.insertAdjacentHTML('beforeend', '<div class="pq-aviso-splash" style="display:flex;flex-direction:column;align-items:center"><div style="text-align:center;font-size:var(--fs-d,14px);color:#888;line-height:1.4">Sem conexão.</div>'
+    + '<button type="button" class="btn-primario" style="margin-top:16px;width:auto;padding:10px 22px" onclick="location.reload()">Tentar de novo</button></div>');
+}
 async function posLogin(nomeInformado, nomeCompletoInformado, usuarioAuthFornecido){
   // se quem chamou já tem o usuário em mãos (do próprio getSession/signIn/
   // signUp/updateUser), reaproveita em vez de fazer outra chamada de rede
@@ -4549,8 +4578,23 @@ async function posLogin(nomeInformado, nomeCompletoInformado, usuarioAuthForneci
   const user = usuarioAuthFornecido || (await sb.auth.getUser()).data.user;
   if(!user) return;
 
-  let {data: perfil} = await sb.from('usuarios').select('*').eq('id', user.id).single();
-  if(!perfil){
+  // (28/12/2026) lê o perfil olhando o erro: só cria perfil quando não existe linha (PGRST116);
+  // 401/406 = sessão perdida (volta ao login); outro erro = tenta ler mais 2 vezes e, se não der, avisa
+  let perfil = null, criar = false;
+  for(let tentativa = 0; ; tentativa++){
+    const {data, error, status} = await sb.from('usuarios').select('*').eq('id', user.id).single();
+    if(!error){ perfil = data; break; }
+    if(error.code === 'PGRST116'){ criar = true; break; }
+    if(status === 401 || status === 406){
+      try{ await sb.auth.signOut({scope: 'local'}); }catch(e){}
+      document.getElementById('view-splash').classList.add('hidden');
+      document.getElementById('view-login').classList.remove('hidden');
+      return;
+    }
+    if(tentativa >= 2){ console.error('Perfil (leitura):', error); mostrarAvisoSemConexaoSplash(); return; }
+    await new Promise(r => setTimeout(r, 1000 * (tentativa + 1)));
+  }
+  if(criar){
     // primeira vez desse usuário – cria a linha de perfil. Se Carlos já
     // pré-definiu apelido e nome completo (metadata, ou vindo do convite
     // por código), usa direto; senão cai no nome digitado ou no prefixo do email.
@@ -4809,23 +4853,34 @@ async function mostrarAppShell(){
   // em vez de um atrás do outro é o que faz a tela abrir rápido, mesmo com
   // várias notificações pra checar
 
-  await Promise.all([
+  // (28/12/2026) teto de 8 s: só age se a espera passar disso (aí a tela abre e o que faltar
+  // preenche quando chegar). O que vem depois está no finally: roda mesmo se uma carga der erro
+  const cargasIniciais = Promise.all([
     carregarBibliografia(),
     atualizarNotificacoesForum(),
     carregarTotalUsuarios()
   ]);
-  // só agora, com tudo pronto de verdade, a tela aparece – nada de spinner
-  // girando ou notificação surgindo aos poucos depois que already apareceu
-  document.getElementById('view-splash').classList.add('hidden');
-  document.getElementById('app-shell').classList.add('ativo');
-  document.getElementById('wrapper-barra-adicionar').classList.remove('hidden'); // app abre sempre na aba Início
-  medirAlturaNav(); // só mede depois que o menu está visível de verdade, senão dá 0
-  verificarVersaoNova();
-  medirAlturaTopbar(); // idem, pro cabeçalho principal
-  document.getElementById('bottom-nav').classList.remove('teclado-aberto'); // trava de segurança
-  document.getElementById('vf-barra-fixa')?.classList.remove('teclado-aberto-vf');
-  iniciarRealtimeForum();
-  try{ if(temAcessoFlashVF()) Promise.resolve(vfRestaurarSessaoFlashVF()).catch(e => console.error('Erro ao restaurar sessão do Flash:', e)); }catch(e){ console.error('Erro ao restaurar sessão do Flash:', e); } // só depois do login confirmado - nunca antes. Virou assíncrona (pode ir ao banco procurar sessão órfã), por isso o catch também na promessa
+  cargasIniciais.catch(e => console.error('Cargas iniciais:', e)); // erro depois do teto não vira erro solto
+  let tetoCargas = null;
+  try{
+    await Promise.race([cargasIniciais, new Promise(r => { tetoCargas = setTimeout(r, 8000); })]);
+  }catch(e){
+    console.error('Cargas iniciais:', e);
+  }finally{
+    clearTimeout(tetoCargas);
+    // só agora, com tudo pronto de verdade, a tela aparece – nada de spinner
+    // girando ou notificação surgindo aos poucos depois que already apareceu
+    document.getElementById('view-splash').classList.add('hidden');
+    document.getElementById('app-shell').classList.add('ativo');
+    document.getElementById('wrapper-barra-adicionar').classList.remove('hidden'); // app abre sempre na aba Início
+    medirAlturaNav(); // só mede depois que o menu está visível de verdade, senão dá 0
+    verificarVersaoNova();
+    medirAlturaTopbar(); // idem, pro cabeçalho principal
+    document.getElementById('bottom-nav').classList.remove('teclado-aberto'); // trava de segurança
+    document.getElementById('vf-barra-fixa')?.classList.remove('teclado-aberto-vf');
+    iniciarRealtimeForum();
+    try{ if(temAcessoFlashVF()) Promise.resolve(vfRestaurarSessaoFlashVF()).catch(e => console.error('Erro ao restaurar sessão do Flash:', e)); }catch(e){ console.error('Erro ao restaurar sessão do Flash:', e); } // só depois do login confirmado - nunca antes. Virou assíncrona (pode ir ao banco procurar sessão órfã), por isso o catch também na promessa
+  }
 }
 
 // o ponto de quebra dos 1100px é lido pelo MESMO mecanismo que o CSS usa
@@ -29854,7 +29909,7 @@ async function confirmarNovoTopico(){
   const {questaoId, tipo} = novoTopicoContexto;
   const {data, error} = await sb.from('topicos').insert({questao_id: questaoId, tipo, titulo, criado_por: usuarioAtual.id}).select().single();
   if(error){
-    alert('Essa questão já tem uma discussão ativa (erro ou geral). Só dá pra abrir outra depois que essa for resolvida.');
+    alert(ehErroDeRedeVF(error) ? 'Sem conexão, tente de novo.' : 'Essa questão já tem uma discussão ativa (erro ou geral). Só dá pra abrir outra depois que essa for resolvida.'); // (28/12/2026)
     return;
   }
   // a mensagem escrita no popup já entra como o primeiro comentário do tópico
