@@ -3725,7 +3725,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-28-463';
+const VERSAO_APP = '2026-12-28-464';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -4586,6 +4586,72 @@ function ehErroDeRedeVF(e){
   return e.name === 'AuthRetryableFetchError' || e instanceof TypeError
     || /failed to fetch|networkerror|load failed|network request failed|fetch failed|network error/i.test(msg);
 }
+// ---------- (28/12/2026) pqLer: a ÚNICA camada de repetição, e só para LEITURA ----------
+// rede ou prazo (TimeoutError do lote 4): até 3 tentativas, esperando 1 s e 2 s entre elas;
+// "statement timeout" do banco: 1 repetição, depois de 3 s; dado ou permissão: nenhuma.
+// Com o app escondido, espera ele voltar sem gastar tentativa. Sem rede, espera a rede voltar
+// sem gastar tentativa enquanto a queda tem menos de 10 s (queda curta: túnel, troca de wi-fi);
+// sem rede há mais tempo (modo avião), tenta e falha rápido, para a tela poder dizer que falhou.
+// Nunca usar em chamada que grava.
+const PQ_LER_ESPERA_SEM_REDE_MS = 10000;
+let pqSemRedeDesdeVF = (typeof navigator !== 'undefined' && navigator.onLine === false) ? Date.now() : null;
+window.addEventListener('offline', () => { pqSemRedeDesdeVF = Date.now(); });
+window.addEventListener('online', () => { pqSemRedeDesdeVF = null; });
+function pqSemRedeRecenteVF(){
+  if(navigator.onLine !== false) return false;
+  if(pqSemRedeDesdeVF === null) pqSemRedeDesdeVF = Date.now();
+  return Date.now() - pqSemRedeDesdeVF < PQ_LER_ESPERA_SEM_REDE_MS;
+}
+function pqEsperarAppEmFrenteVF(){
+  return new Promise(resolve => {
+    let timer = null;
+    const fim = () => {
+      if(timer) clearTimeout(timer);
+      document.removeEventListener('visibilitychange', conferir);
+      window.removeEventListener('online', conferir);
+      window.removeEventListener('offline', conferir);
+      resolve();
+    };
+    function conferir(){
+      if(timer){ clearTimeout(timer); timer = null; }
+      if(document.hidden) return; // escondido: espera voltar, sem prazo
+      if(!pqSemRedeRecenteVF()) return fim();
+      timer = setTimeout(conferir, Math.max(50, PQ_LER_ESPERA_SEM_REDE_MS - (Date.now() - pqSemRedeDesdeVF)));
+    }
+    document.addEventListener('visibilitychange', conferir);
+    window.addEventListener('online', conferir);
+    window.addEventListener('offline', conferir);
+    conferir();
+  });
+}
+function pqTipoErroLeituraVF(erro, r){
+  const msg = String((erro && (erro.message || erro.details)) || erro);
+  if((erro && erro.code === '57014') || /statement timeout/i.test(msg)) return 'banco';
+  const st = r && typeof r === 'object' ? r.status : undefined;
+  if(st === 0 || (st >= 502 && st <= 504) || (st >= 520 && st <= 524)) return 'rede';
+  if(erro && (erro.name === 'TimeoutError' || erro.name === 'AbortError')) return 'rede';
+  if(/timeouterror|aborterror|tempo esgotado|signal is aborted|erro ao buscar páginas seguintes/i.test(msg) || ehErroDeRedeVF(erro)) return 'rede';
+  return 'dado';
+}
+async function pqLer(fn){
+  let falhasRede = 0, repetiuBanco = false;
+  for(;;){
+    await pqEsperarAppEmFrenteVF();
+    let r, erro = null, lancou = false;
+    try{ r = await fn(); erro = (r && typeof r === 'object' && r.error) || null; }catch(e){ erro = e || new Error('erro'); lancou = true; }
+    if(!erro) return r;
+    const tipo = pqTipoErroLeituraVF(erro, r);
+    if(tipo === 'rede'){
+      if(document.hidden || pqSemRedeRecenteVF()) continue; // não gasta tentativa: espera voltar
+      falhasRede++;
+      if(falhasRede < 3){ await new Promise(ok => setTimeout(ok, 1000 * falhasRede)); continue; }
+    }else if(tipo === 'banco' && !repetiuBanco){
+      repetiuBanco = true; await new Promise(ok => setTimeout(ok, 3000)); continue;
+    }
+    if(lancou) throw erro;
+    return r;
+  }
+}
 // (28/12/2026) aviso no próprio splash (mesmo visual do aviso de biblioteca que não carregou): nunca o logo parado
 function mostrarAvisoSemConexaoSplash(){
   const splash = document.getElementById('view-splash');
@@ -4871,7 +4937,7 @@ async function mostrarAppShell(){
   if(souCarlos()){
     document.getElementById('bloco-upload-marinha').classList.remove('hidden');
     document.getElementById('motivo-exclusao-questao').classList.remove('hidden');
-    sb.rpc('concursos_disponiveis').then(({data})=>{
+    pqLer(() => sb.rpc('concursos_disponiveis')).then(({data})=>{
       document.getElementById('lista-concursos-existentes').innerHTML = (data||[]).map(c=>`<option value="${escapeHtml(c.concurso)}">`).join('');
     });
   }
@@ -6004,10 +6070,10 @@ let tiposComQuestao = new Set();
 let temasCache = [];
 
 async function carregarBibliografia(){
-  const [{data}, {data: dadosQuestoes}, {data: dadosTemas}] = await Promise.all([
-    buscarTudoPaginadoVF(() => sb.from('bibliografia').select('*', {count: 'exact'}).order('id')),
-    buscarTudoPaginadoVF(() => sb.from('questoes').select('modulo_pscpp, bibliografia_id, tipo_questao', {count: 'exact'}).eq('anulada', false).order('id')),
-    buscarTudoPaginadoVF(() => sb.from('temas').select('*, tema_bibliografia(bibliografia_id)', {count: 'exact'}).order('id'))
+  const [{data}, {data: dadosQuestoes}, {data: dadosTemas}] = await Promise.all([ // (28/12/2026) pqLer por fora da paginação: uma camada só
+    pqLer(() => buscarTudoPaginadoVF(() => sb.from('bibliografia').select('*', {count: 'exact'}).order('id'))),
+    pqLer(() => buscarTudoPaginadoVF(() => sb.from('questoes').select('modulo_pscpp, bibliografia_id, tipo_questao', {count: 'exact'}).eq('anulada', false).order('id'))),
+    pqLer(() => buscarTudoPaginadoVF(() => sb.from('temas').select('*, tema_bibliografia(bibliografia_id)', {count: 'exact'}).order('id')))
   ]);
   bibliografiaCache = data || [];
   temasCache = (dadosTemas || []).map(t => ({...t, bibliografiaIds: (t.tema_bibliografia||[]).map(tb=>tb.bibliografia_id)}));
@@ -6075,7 +6141,7 @@ async function carregarFiltroUsuarioAdmin(){
   // necessidade conforme o banco de questões aumenta (bug real: com 100
   // questões novas da Pantoja, essa consulta ficou visivelmente mais pesada
   // antes dessa correção)
-  const {data, error} = await sb.rpc('usuarios_com_questoes');
+  const {data, error} = await pqLer(() => sb.rpc('usuarios_com_questoes'));
   if(error){ console.error('erro ao carregar filtro de usuário:', error); return; }
   const autores = (data||[]).map(r=>[r.autor_id, r.nome]).sort((a,b)=>a[1].localeCompare(b[1],'pt'));
   const usuarioEscolhido = elFiltro.value; // (-369) recarregar a lista não pode desmarcar quem já estava escolhido
@@ -6143,7 +6209,7 @@ async function mudarOrigemFiltro(valor){
   const bloco = document.getElementById('bloco-filtro-marinha');
   if(valor === 'marinha'){
     bloco.classList.remove('hidden');
-    const {data} = await sb.rpc('concursos_disponiveis');
+    const {data} = await pqLer(() => sb.rpc('concursos_disponiveis'));
     const el = document.getElementById('filtro-concurso');
     el.innerHTML = '<option value="">Todos os concursos</option>' + (data||[]).map(c=>`<option value="${escapeHtml(c.concurso)}">${escapeHtml(c.concurso)}</option>`).join('');
     document.getElementById('filtro-ano-prova').innerHTML = '<option value="">Todos os anos</option>';
@@ -11939,16 +12005,17 @@ async function vfPopularFiltroModuloBibliotecaVF(){
   const el = document.getElementById('vf-biblioteca-filtro-modulo');
   if(!el || el.dataset.populado) return;
   await vfCarregarBibliografiaCacheVF();
-  const [{data: modulosData}, {data: pubsData}] = await Promise.all([
-    sb.rpc('modulos_com_questoes_vf'),
-    sb.rpc('publicacoes_com_questoes_vf')
+  const [{data: modulosData, error: erroMod}, {data: pubsData, error: erroPubs}] = await Promise.all([
+    pqLer(() => sb.rpc('modulos_com_questoes_vf')),
+    pqLer(() => sb.rpc('publicacoes_com_questoes_vf'))
   ]);
-  const modulosComVF = new Set((modulosData || []).map(r => r.modulo_pscpp).filter(Boolean));
-  if(!vfPublicacoesComQuestaoVF) vfPublicacoesComQuestaoVF = new Set((pubsData || []).map(r => r.bibliografia_id).filter(Boolean));
+  // (28/12/2026) em erro: tudo habilitado e sem marcar populado - tenta de novo na próxima
+  const modulosComVF = erroMod ? null : new Set((modulosData || []).map(r => r.modulo_pscpp).filter(Boolean));
+  if(!vfPublicacoesComQuestaoVF && !erroPubs) vfPublicacoesComQuestaoVF = new Set((pubsData || []).map(r => r.bibliografia_id).filter(Boolean));
   el.innerHTML = '<option value="">Todos os módulos</option>' + VF_MODULOS_PSCPP_FIXOS.map(m =>
-    `<option value="${escapeHtml(m)}" ${modulosComVF.has(m) ? '' : 'disabled style="color:#ccc"'}>${escapeHtml(m)}</option>`
+    `<option value="${escapeHtml(m)}" ${!modulosComVF || modulosComVF.has(m) ? '' : 'disabled style="color:#ccc"'}>${escapeHtml(m)}</option>`
   ).join('');
-  el.dataset.populado = '1';
+  if(!erroMod && !erroPubs) el.dataset.populado = '1';
 }
 
 function vfBibliotecaMudarModuloVF(){
@@ -12650,7 +12717,7 @@ function vfOpcoesTemasFlashVF(modulo){
   const temas = (temasCache || []).filter(t => t.modulo_pscpp === modulo && (t.bibliografiaIds || []).length);
   if(!temas.length) return '';
   return temas.map(t => {
-    const vazio = !t.bibliografiaIds.some(id => vfPublicacoesComQuestaoVF?.has(id));
+    const vazio = vfPublicacoesComQuestaoVF ? !t.bibliografiaIds.some(id => vfPublicacoesComQuestaoVF.has(id)) : false;
     return `<option value="tema:${t.id}" ${vazio ? 'disabled style="color:#ccc"' : ''}>${escapeHtml(t.nome)}</option>`; // só o nome (16/10: sem bolinha nem contagem)
   }).join('') + '<option disabled>──────────</option>'; // a linha separa o grupo das publicações avulsas
 }
@@ -15032,8 +15099,10 @@ async function vfGarantirConteudoCompletoVF(item){
   if(item.explicacao !== undefined) return; // já carregado nesse próprio objeto (explicacao é o sinal certo agora - texto já vem preenchido desde o pool leve, por causa da Regra 2/família)
   const emCache = vfConteudoCompletoCache.get(item.id);
   if(emCache){ Object.assign(item, emCache); return; }
-  const {data, error} = await sb.from('questoes_vf').select('id, texto, resposta, explicacao, correcao, dificuldade, inconsistente, complementar_local, complementar_local_em, trechos_fonte, inconsistencias_vf(*), texto_x_figura_vf(*), divergencias_vf(*, bibliografia(titulo), contestacoes_divergencia_vf(id, motivo, resolvido_em)), questoes_vf_filtros(filtros_capitulo_vf(id, nome))').eq('id', item.id).single();
-  if(error || !data) return;
+  // (28/12/2026) até 3 tentativas (1 s, 2 s) pelo pqLer; se ainda falhar, renderizarItemVF mostra "Tentar de novo"
+  const {data, error} = await pqLer(() => sb.from('questoes_vf').select('id, texto, resposta, explicacao, correcao, dificuldade, inconsistente, complementar_local, complementar_local_em, trechos_fonte, inconsistencias_vf(*), texto_x_figura_vf(*), divergencias_vf(*, bibliografia(titulo), contestacoes_divergencia_vf(id, motivo, resolvido_em)), questoes_vf_filtros(filtros_capitulo_vf(id, nome))').eq('id', item.id).single());
+  if(error || !data){ item._falhouConteudoEmVF = Date.now(); return; }
+  delete item._falhouConteudoEmVF;
   vfRegistrarInconsistenciaVF(data);
   vfConteudoCompletoCache.set(item.id, data);
   Object.assign(item, data);
@@ -15452,7 +15521,7 @@ async function vfObterListaCompactaVF(){
     if(vfListaCompactaVF && (Date.now() - vfListaCompactaVF.sincronizadoEm) < VF_LISTA_COMPACTA_FRESCA_MS_VF) return vfListaCompactaVF;
     const desde = vfListaCompactaVF ? vfListaCompactaVF.cursor : null;
     vfMarcaVF('delta-pedindo', desde ? 'delta' : 'completo');
-    const {data, error} = await sb.rpc('pool_questoes_vf_delta', {p_desde: desde});
+    const {data, error} = await pqLer(() => sb.rpc('pool_questoes_vf_delta', {p_desde: desde}));
     vfMarcaVF('delta-chegou', data && Array.isArray(data.linhas) ? data.linhas.length : (error ? 'erro' : '?'));
     if(error || !data || !Array.isArray(data.linhas)){
       if(vfListaCompactaVF) return vfListaCompactaVF; // sem rede: segue com o que tem
@@ -15463,7 +15532,7 @@ async function vfObterListaCompactaVF(){
     let cursor = data.cursor, total = data.total, mudou = data.linhas.length > 0 || !desde;
     if(desde && typeof total === 'number' && mapa.size !== total){
       // divergiu (apagamento físico, por exemplo): refaz a lista inteira uma vez
-      const r2 = await sb.rpc('pool_questoes_vf_delta', {p_desde: null});
+      const r2 = await pqLer(() => sb.rpc('pool_questoes_vf_delta', {p_desde: null}));
       if(!r2.error && r2.data && Array.isArray(r2.data.linhas)){
         mapa = new Map(r2.data.linhas.map(l => [l[0], l])); cursor = r2.data.cursor; total = r2.data.total; mudou = true;
       }
@@ -15485,31 +15554,41 @@ async function vfObterListaCompactaVF(){
 // compacta do pool (IndexedDB + diferença) é aquecida junto
 const VF_PREAQUECIMENTO_VALIDO_MS_VF = 90000;
 let vfApoioPreaquecidoVF = null; // {em, consultas}
-function vfConsultasApoioEntradaVF(){
+// (28/12/2026) cada consulta é uma função, para dar para refazer SÓ a que falhou (ao vivo, uma vez)
+function vfFuncoesApoioEntradaVF(){
   return {
     // (16/10) progresso numa chamada só (RPC repeticao_do_usuario_vf, jsonb) -
     // medido no Chrome: antes eram 12 requisições paginadas de 1000 linhas
-    repeticao: sb.rpc('repeticao_do_usuario_vf').then(({data, error}) => ({data: Array.isArray(data) ? data : (error ? null : []), error})),
-    exclusoes: buscarTudoPaginadoVF(() => sb.from('exclusoes_vf').select('questao_vf_id', {count: 'exact'}).eq('usuario_id', usuarioAtual.id).order('questao_vf_id')),
-    favoritos: buscarTudoPaginadoVF(() => sb.from('favoritos_vf').select('questao_vf_id', {count: 'exact'}).eq('usuario_id', usuarioAtual.id).order('questao_vf_id')),
-    revisar: buscarTudoPaginadoVF(() => sb.from('questoes_vf_revisar').select('questao_vf_id', {count: 'exact'}).eq('usuario_id', usuarioAtual.id).is('resolvido_em', null).order('questao_vf_id')).then(({data}) => { vfRevisarVF = new Set((data||[]).map(r => r.questao_vf_id)); return {data}; }), // (05/11) Revisar pendentes
-    pedidos: buscarTudoPaginadoVF(() => sb.from('pedidos_mais_flash').select('id, questao_vf_id, qtd_falsas, qtd_verdadeiras, trecho_alvo, observacao', {count: 'exact'}).eq('usuario_id', usuarioAtual.id).is('atendido_em', null).order('questao_vf_id')).then(({data}) => { vfPedidosMaisFlashVF = new Map((data||[]).map(r => [r.questao_vf_id, r])); return {data}; }), // (05/11) Mais questões pendentes
-    notas: buscarTudoPaginadoVF(() => sb.from('notas_vf').select('questao_vf_id, fixada', {count: 'exact'}).eq('usuario_id', usuarioAtual.id).order('id')),
-    tags: buscarTudoPaginadoVF(() => sb.from('tags_vf').select('id, nome, oculta', {count: 'exact'}).order('nome').order('id')),
-    questoesTags: buscarTudoPaginadoVF(() => sb.from('questoes_vf_tags').select('questao_vf_id, tags_vf(id, nome, oculta)', {count: 'exact'}).order('questao_vf_id').order('tag_id')),
-    bibliografia: vfCarregarBibliografiaCacheVF(), // idempotente - só busca de verdade na primeira vez da sessão
+    repeticao: () => pqLer(() => sb.rpc('repeticao_do_usuario_vf')).then(({data, error}) => ({data: Array.isArray(data) ? data : (error ? null : []), error})),
+    exclusoes: () => buscarTudoPaginadoVF(() => sb.from('exclusoes_vf').select('questao_vf_id', {count: 'exact'}).eq('usuario_id', usuarioAtual.id).order('questao_vf_id')),
+    favoritos: () => buscarTudoPaginadoVF(() => sb.from('favoritos_vf').select('questao_vf_id', {count: 'exact'}).eq('usuario_id', usuarioAtual.id).order('questao_vf_id')),
+    revisar: () => buscarTudoPaginadoVF(() => sb.from('questoes_vf_revisar').select('questao_vf_id', {count: 'exact'}).eq('usuario_id', usuarioAtual.id).is('resolvido_em', null).order('questao_vf_id')).then(({data}) => { vfRevisarVF = new Set((data||[]).map(r => r.questao_vf_id)); return {data}; }), // (05/11) Revisar pendentes
+    pedidos: () => buscarTudoPaginadoVF(() => sb.from('pedidos_mais_flash').select('id, questao_vf_id, qtd_falsas, qtd_verdadeiras, trecho_alvo, observacao', {count: 'exact'}).eq('usuario_id', usuarioAtual.id).is('atendido_em', null).order('questao_vf_id')).then(({data}) => { vfPedidosMaisFlashVF = new Map((data||[]).map(r => [r.questao_vf_id, r])); return {data}; }), // (05/11) Mais questões pendentes
+    notas: () => buscarTudoPaginadoVF(() => sb.from('notas_vf').select('questao_vf_id, fixada', {count: 'exact'}).eq('usuario_id', usuarioAtual.id).order('id')),
+    tags: () => buscarTudoPaginadoVF(() => sb.from('tags_vf').select('id, nome, oculta', {count: 'exact'}).order('nome').order('id')),
+    questoesTags: () => buscarTudoPaginadoVF(() => sb.from('questoes_vf_tags').select('questao_vf_id, tags_vf(id, nome, oculta)', {count: 'exact'}).order('questao_vf_id').order('tag_id')),
+    bibliografia: () => vfCarregarBibliografiaCacheVF(), // idempotente - só busca de verdade na primeira vez da sessão
     // leve: só os ids das questões que têm elemento anexado, pra saber
     // ANTES de responder se vale a pena pré-buscar o conteúdo completo
-    elementos: buscarTudoPaginadoVF(() => sb.from('questao_elemento_html_vf').select('questao_vf_id', {count: 'exact'}).eq('usuario_id', usuarioAtual.id).order('id'))
+    elementos: () => buscarTudoPaginadoVF(() => sb.from('questao_elemento_html_vf').select('questao_vf_id', {count: 'exact'}).eq('usuario_id', usuarioAtual.id).order('id'))
   };
+}
+function vfConsultasApoioEntradaVF(){
+  const fns = vfFuncoesApoioEntradaVF(), o = {};
+  Object.keys(fns).forEach(k => { o[k] = fns[k](); });
+  return o;
 }
 function vfPreaquecerEntradaVF(){
   if(!usuarioAtual || !temAcessoFlashVF()) return;
   if(estadoVF && Array.isArray(estadoVF.pool) && estadoVF.pool.length) return; // pool já carregado: a entrada já aconteceu, nada a aquecer
   if(vfApoioPreaquecidoVF && Date.now() - vfApoioPreaquecidoVF.em < VF_PREAQUECIMENTO_VALIDO_MS_VF) return; // já tem um quente
   try{
-    vfApoioPreaquecidoVF = {em: Date.now(), consultas: vfConsultasApoioEntradaVF()};
-    Object.values(vfApoioPreaquecidoVF.consultas).forEach(p => { if(p && p.catch) p.catch(() => {}); }); // sem "unhandled" se der erro antes de alguém colher
+    const lote = {em: Date.now(), consultas: vfConsultasApoioEntradaVF()};
+    vfApoioPreaquecidoVF = lote;
+    // (28/12/2026) qualquer consulta do lote com erro: o pré-aquecido é descartado (a entrada consulta ao vivo).
+    // O segundo argumento também evita o "unhandled" se der erro antes de alguém colher
+    const descartar = () => { if(vfApoioPreaquecidoVF === lote) vfApoioPreaquecidoVF = null; };
+    Object.values(lote.consultas).forEach(p => { if(p && p.then) p.then(r => { if(r && r.error) descartar(); }, descartar); });
     vfObterListaCompactaVF().catch(() => {}); // IndexedDB + diferença já na mão
   }catch(e){ vfApoioPreaquecidoVF = null; }
 }
@@ -15518,7 +15597,13 @@ function vfObterConsultasApoioEntradaVF(ehEntrada){
   if(ehEntrada && q && Date.now() - q.em < VF_PREAQUECIMENTO_VALIDO_MS_VF){
     vfApoioPreaquecidoVF = null; // consumido - a próxima entrada aquece de novo
     vfMarcaVF('apoio-preaquecido', Math.round((Date.now() - q.em)/100)/10);
-    return q.consultas;
+    // (28/12/2026) erro em dado pré-aquecido (chegou depois de já ter sido colhido): consulta ao vivo, uma vez, antes de qualquer frase
+    const fns = vfFuncoesApoioEntradaVF(), o = {};
+    Object.keys(q.consultas).forEach(k => {
+      const p = q.consultas[k];
+      o[k] = (p && p.then) ? p.then(r => (r && r.error) ? (vfMarcaVF('apoio-ao-vivo', k), fns[k]()) : r, () => { vfMarcaVF('apoio-ao-vivo', k); return fns[k](); }) : p;
+    });
+    return o;
   }
   vfApoioPreaquecidoVF = null;
   return vfConsultasApoioEntradaVF();
@@ -15692,7 +15777,7 @@ async function carregarPoolVF(incluirDadosEntradaVF){
   // pedidos de Mais questões sem reservar a posição e deslocou tudo (notas
   // viraram pedidos, tags viraram notas, relógio virou filtro...) - Flash
   // travava na entrada
-  const [{data: questoes, count: totalGeralQuestoesVF}, {data: estados, error: erroEstados}, {data: excluidas}, {data: favData}, /* revisar */, /* mais questões */, {data: notaData}, {data: todasTagsData}, {data: questoesTagsData}, /* bibliografia */, {data: idsTermoData, error: erroTermoVF}, {data: elementosLigData}, mapaFiltrosCapituloVF, ...resultadosEntradaVF] = await Promise.all([
+  const [{data: questoes, count: totalGeralQuestoesVF, error: erroQuestoesVF}, {data: estados, error: erroEstados}, {data: excluidas, error: erroExclusoesVF}, {data: favData, error: erroFavVF}, /* revisar */, /* mais questões */, {data: notaData, error: erroNotasVF}, {data: todasTagsData, error: erroTagsVF}, {data: questoesTagsData, error: erroQTagsVF}, /* bibliografia */, {data: idsTermoData, error: erroTermoVF}, {data: elementosLigData, error: erroElemVF}, mapaFiltrosCapituloVF, ...resultadosEntradaVF] = await Promise.all([
     vfBuscarQuestoesPoolVF(aoCarregarRestanteQuestoesVF), // era buscarTudoPaginadoVF(montarQueryQuestoesVF, ...) - ver comentário da RPC acima
     // (05/11 -336) as consultas de apoio vêm do pré-aquecimento quando a
     // entrada é inicial (disparadas ao abrir a aba Flash / no login, antes
@@ -15711,26 +15796,35 @@ async function carregarPoolVF(incluirDadosEntradaVF){
   // subsequente gravar por cima do progresso real que já existia no
   // banco, só porque o cliente não conseguiu buscá-lo dessa vez (F2 do
   // relatório da Fable). Aborta com aviso claro em vez disso
-  if(erroEstados){
-    document.getElementById('vf-conteudo').innerHTML = `<p style="padding:24px 4px;color:#A32D2D">Não consegui carregar seu progresso no Flash agora (${escapeHtml(erroEstados.message||'erro de rede')}). Tenta de novo – responder assim, sem isso, arriscaria apagar seu progresso real.</p>`;
+  // (28/12/2026) exclusões com erro contam como erro do progresso (sem elas, uma excluída voltaria a aparecer);
+  // a lista de questões com erro também (senão a tela diria "nenhum item" sem ser verdade)
+  const erroProgressoVF = erroEstados || erroExclusoesVF || erroQuestoesVF;
+  if(erroProgressoVF){
     resolverTermoProntoVF(); // libera o callback das páginas seguintes - senão ficaria pendurado esperando pra sempre, já que o fluxo normal nunca chega no bloco que dispara esse sinal
-    throw new Error('Falha ao buscar repeticao_vf: ' + erroEstados.message);
+    const falha = new Error('Falha ao buscar ' + (erroEstados ? 'repeticao_vf' : (erroExclusoesVF ? 'exclusoes_vf' : 'a lista do Flash')) + ': ' + (erroProgressoVF.message || erroProgressoVF));
+    falha.msgTelaVF = erroProgressoVF.message || 'erro de rede'; // recarregarPoolEContinuarVF mostra a frase, com "Tentar de novo"
+    throw falha;
   }
-  favoritosVF = new Set((favData||[]).map(f=>f.questao_vf_id));
-  notasVF = new Set((notaData||[]).map(n=>n.questao_vf_id));
-  // achado real: fixar uma nota pra ela aparecer visível na página (mesmo
-  // padrão do "anexar" do Complementar) - antes, QUALQUER nota salva
-  // fazia a lâmpada aparecer sozinha na tela, mesmo sem o usuário pedir
-  notasFixadasVF = new Set((notaData||[]).filter(n=>n.fixada).map(n=>n.questao_vf_id));
-  questoesComElementoVF = new Set((elementosLigData||[]).map(e=>e.questao_vf_id));
-  vfMarcadoresCarregadosVF = true;
-  vfTodasTagsCacheVF = todasTagsData || [];
-  vfTagsPorQuestaoVF = new Map();
-  (questoesTagsData||[]).forEach(r => {
-    if(!r.tags_vf) return; // tag pode ter sido apagada por outro caminho, join vem null nesse caso
-    if(!vfTagsPorQuestaoVF.has(r.questao_vf_id)) vfTagsPorQuestaoVF.set(r.questao_vf_id, []);
-    vfTagsPorQuestaoVF.get(r.questao_vf_id).push(r.tags_vf);
-  });
+  // (28/12/2026) erro em favoritos, notas, tags ou anexos: fica o conjunto anterior, e os marcadores não contam como carregados
+  if(!erroFavVF) favoritosVF = new Set((favData||[]).map(f=>f.questao_vf_id));
+  if(!erroNotasVF){
+    notasVF = new Set((notaData||[]).map(n=>n.questao_vf_id));
+    // achado real: fixar uma nota pra ela aparecer visível na página (mesmo
+    // padrão do "anexar" do Complementar) - antes, QUALQUER nota salva
+    // fazia a lâmpada aparecer sozinha na tela, mesmo sem o usuário pedir
+    notasFixadasVF = new Set((notaData||[]).filter(n=>n.fixada).map(n=>n.questao_vf_id));
+  }
+  if(!erroElemVF) questoesComElementoVF = new Set((elementosLigData||[]).map(e=>e.questao_vf_id));
+  if(!erroFavVF && !erroNotasVF && !erroElemVF && !erroTagsVF && !erroQTagsVF) vfMarcadoresCarregadosVF = true;
+  if(!erroTagsVF) vfTodasTagsCacheVF = todasTagsData || [];
+  if(!erroQTagsVF){
+    vfTagsPorQuestaoVF = new Map();
+    (questoesTagsData||[]).forEach(r => {
+      if(!r.tags_vf) return; // tag pode ter sido apagada por outro caminho, join vem null nesse caso
+      if(!vfTagsPorQuestaoVF.has(r.questao_vf_id)) vfTagsPorQuestaoVF.set(r.questao_vf_id, []);
+      vfTagsPorQuestaoVF.get(r.questao_vf_id).push(r.tags_vf);
+    });
+  }
   vfRecalcularAbsurdosVF();
   const idsExcluidos = new Set((excluidas||[]).map(e=>e.questao_vf_id));
   const estadoPorId = {};
@@ -17504,7 +17598,23 @@ async function recarregarPoolEContinuarVF(ehEntradaInicialVF){
   el.appendChild(overlaySpinner);
   document.getElementById('vf-barra-fixa').className = 'vf-barra-fixa hidden'; document.documentElement.style.setProperty('--vf-barra-fixa-altura', '0px');
 
-  const pool = await carregarPoolVF(ehEntradaInicialVF);
+  // (28/12/2026) falhou: se já há carga mais nova, ela manda; senão tenta mais 1 vez; se falhar de novo,
+  // devolve o toque e a opacidade e mostra a frase com "Tentar de novo" (mesmo ehEntradaInicialVF)
+  let pool;
+  for(let tentativaPoolVF = 1; ; tentativaPoolVF++){
+    const tokenAntesVF = vfTokenGeracaoPoolVF;
+    try{ pool = await carregarPoolVF(ehEntradaInicialVF); break; }
+    catch(e){
+      console.error('Flash (carregar pool):', e);
+      if(vfTokenGeracaoPoolVF !== tokenAntesVF + 1) return; // uma carga mais nova já está rodando
+      if(tentativaPoolVF < 2) continue;
+      vfLimparOverlayCargaFiltroVF(el);
+      const msg = (e && e.msgTelaVF) || (e && e.message) || 'erro de rede';
+      el.innerHTML = `<p style="padding:24px 4px;color:#A32D2D">Não consegui carregar seu progresso no Flash agora (${escapeHtml(msg)}). Tenta de novo – responder assim, sem isso, arriscaria apagar seu progresso real.</p>`
+        + `<div style="text-align:center"><button type="button" class="btn-primario" style="width:auto;padding:10px 22px" onclick="recarregarPoolEContinuarVF(${ehEntradaInicialVF ? 'true' : 'false'})">Tentar de novo</button></div>`;
+      return;
+    }
+  }
   // se outra chamada mais recente já rodou nesse meio tempo (dois toques
   // rápidos em filtros diferentes, por exemplo), essa resposta já está
   // velha - descarta sem escrever nada, pra não sobrescrever o pool
@@ -17728,15 +17838,15 @@ async function mudarModuloFiltroVF(){
     elPub.disabled = true;
   }else{
     if(!vfPublicacoesComQuestaoVF){
-      const {data} = await sb.rpc('publicacoes_com_questoes_vf');
-      vfPublicacoesComQuestaoVF = new Set((data||[]).map(r => r.bibliografia_id).filter(Boolean));
+      const {data, error} = await pqLer(() => sb.rpc('publicacoes_com_questoes_vf'));
+      if(!error) vfPublicacoesComQuestaoVF = new Set((data||[]).map(r => r.bibliografia_id).filter(Boolean)); // (28/12/2026) erro: fica sem o conjunto, tudo habilitado
     }
     if(geracaoVF !== vfGeracaoCascataFiltroVF) return; // trocou de módulo enquanto isso - quem mandou depois manda
     // (16/10) bibliografia.oculta_flash = true some SÓ desta lista do Flash -
     // continua existindo no resto do app (Quest, Biblioteca, importação...)
     const pubs = bibliografiaCache.filter(b=>b.modulo_pscpp===modulo && !b.oculta_flash).sort(vfCompararPublicacoesVF);
     elPub.innerHTML = '<option value="">Todas as publicações</option>' + vfOpcoesTemasFlashVF(modulo) + pubs.map(p=>{
-      const vazio = !vfPublicacoesComQuestaoVF.has(p.id);
+      const vazio = vfPublicacoesComQuestaoVF ? !vfPublicacoesComQuestaoVF.has(p.id) : false;
       return `<option value="${p.id}" ${vazio?'disabled style="color:#ccc"':''}>${escapeHtml(p.nome_exibicao || p.titulo)}</option>`;
     }).join('');
     elPub.disabled = false;
@@ -18649,17 +18759,18 @@ async function popularFiltroModuloVF(){
   // pra deduplicar no navegador era pesado e causava lentidão perceptível
   // (inclusive um artefato visual de reflow). A função no banco já
   // devolve só os módulos distintos, poucas linhas
-  const [{data: modulosData}, {data: pubsData}] = await Promise.all([
-    sb.rpc('modulos_com_questoes_vf'),
-    sb.rpc('publicacoes_com_questoes_vf'),
+  const [{data: modulosData, error: erroMod}, {data: pubsData, error: erroPubs}] = await Promise.all([
+    pqLer(() => sb.rpc('modulos_com_questoes_vf')),
+    pqLer(() => sb.rpc('publicacoes_com_questoes_vf')),
   ]);
-  const modulosComVF = new Set((modulosData||[]).map(r => r.modulo_pscpp).filter(Boolean));
-  vfPublicacoesComQuestaoVF = new Set((pubsData||[]).map(r => r.bibliografia_id).filter(Boolean));
+  // (28/12/2026) em erro: tudo habilitado (os filtros nunca ficam todos cinza) e sem marcar populado - tenta de novo na próxima
+  const modulosComVF = erroMod ? null : new Set((modulosData||[]).map(r => r.modulo_pscpp).filter(Boolean));
+  if(!erroPubs) vfPublicacoesComQuestaoVF = new Set((pubsData||[]).map(r => r.bibliografia_id).filter(Boolean));
   el.innerHTML = '<option value="">Todos os módulos</option>' + VF_MODULOS_PSCPP_FIXOS.map(m => {
-    const vazio = !modulosComVF.has(m);
+    const vazio = modulosComVF ? !modulosComVF.has(m) : false;
     return `<option value="${escapeHtml(m)}" ${vazio?'disabled style="color:#ccc"':''}>${escapeHtml(m)}</option>`;
   }).join('');
-  el.dataset.populado = '1';
+  if(!erroMod && !erroPubs) el.dataset.populado = '1';
   await vfRestaurarUIFiltroVF(); // reflete visualmente o filtro que já veio restaurado do fechamento anterior do app
 }
 
@@ -18682,7 +18793,7 @@ async function vfRestaurarUIFiltroVF(){
     // continua existindo no resto do app (Quest, Biblioteca, importação...)
     const pubs = bibliografiaCache.filter(b=>b.modulo_pscpp===modulo && !b.oculta_flash).sort(vfCompararPublicacoesVF);
     elPub.innerHTML = '<option value="">Todas as publicações</option>' + vfOpcoesTemasFlashVF(modulo) + pubs.map(p=>{
-      const vazio = !vfPublicacoesComQuestaoVF?.has(p.id);
+      const vazio = vfPublicacoesComQuestaoVF ? !vfPublicacoesComQuestaoVF.has(p.id) : false;
       return `<option value="${p.id}" ${vazio?'disabled style="color:#ccc"':''}>${escapeHtml(p.nome_exibicao || p.titulo)}</option>`;
     }).join('');
     elPub.disabled = false;
@@ -18724,6 +18835,16 @@ async function vfRestaurarUIFiltroVF(){
   // se a pessoa expandir manualmente, o filtro certo já está lá
 }
 
+// (28/12/2026) só em erro: o conteúdo da questão não veio
+function vfMostrarFalhaConteudoVF(el){
+  el.innerHTML = '<div style="padding:60px 20px;text-align:center;color:#999">Não consegui carregar essa questão.'
+    + '<div><button type="button" class="btn-primario" style="margin-top:16px;width:auto;padding:10px 22px" onclick="vfTentarDeNovoItemVF()">Tentar de novo</button></div></div>';
+}
+function vfTentarDeNovoItemVF(){
+  const entrada = estadoVF && estadoVF.historico[estadoVF.posicao];
+  if(entrada && entrada.item) delete entrada.item._falhouConteudoEmVF;
+  renderizarItemVF();
+}
 function renderizarItemVF(){
   const el = document.getElementById('vf-conteudo');
   if(!estadoVF || estadoVF.posicao < 0) return;
@@ -18742,9 +18863,13 @@ function renderizarItemVF(){
     // (vfPreBuscarProximasVF) geralmente já deixa a próxima pronta
     // enquanto você ainda está lendo a atual. Essa é só uma rede de
     // segurança pra nunca mostrar "undefined" na tela
+    // (28/12/2026) a busca acabou de falhar (já com as 3 tentativas): não busca de novo em cima, mostra o aviso
+    if(item._falhouConteudoEmVF && Date.now() - item._falhouConteudoEmVF < 3000){ vfMostrarFalhaConteudoVF(el); return; }
     el.innerHTML = `<div style="padding:60px 20px;text-align:center;color:#999">Carregando...</div>`;
     vfGarantirConteudoCompletoVF(item).then(() => {
-      if(estadoVF.historico[estadoVF.posicao]?.item === item) renderizarItemVF();
+      if(estadoVF.historico[estadoVF.posicao]?.item !== item) return;
+      if(item.explicacao === undefined) vfMostrarFalhaConteudoVF(el); // nunca mais "Carregando..." em laço
+      else renderizarItemVF();
     });
     return;
   }
@@ -21393,8 +21518,30 @@ async function vfCardsDoTrechoFilaFlashVF(f, mapa){
   return resultado;
 }
 var vfFilaFlashPedidoVF = 0;
+// (28/12/2026) última fila boa guardada no aparelho, por usuário e por dia: aparece na hora ao abrir
+var vfFilaFlashDonoVF = null;
+function vfChaveFilaFlashGuardadaVF(){ return usuarioAtual ? 'pq_flash_hoje:' + usuarioAtual.id + ':' + vfChaveDiaLocalVF(new Date()) : null; }
+function vfGarantirDonoFilaFlashVF(){
+  const chave = vfChaveFilaFlashGuardadaVF();
+  if(!chave || vfFilaFlashDonoVF === chave) return;
+  vfFilaFlashDonoVF = chave;
+  vfFilaFlashUltimaCargaVF = 0; vfFilaFlashErroVF = '';
+  let guardada = null;
+  try{ guardada = JSON.parse(localStorage.getItem(chave) || 'null'); }catch(e){}
+  vfFilaFlashTarefasVF = Array.isArray(guardada) ? guardada : []; // nunca a fila de outro usuário ou de outro dia
+}
+function vfGuardarFilaFlashVF(){
+  const chave = vfChaveFilaFlashGuardadaVF();
+  if(!chave || vfFilaFlashDonoVF !== chave) return;
+  try{
+    const prefixo = 'pq_flash_hoje:' + usuarioAtual.id + ':';
+    for(let i = localStorage.length - 1; i >= 0; i--){ const k = localStorage.key(i); if(k && k.startsWith(prefixo) && k !== chave) localStorage.removeItem(k); } // dias anteriores
+    localStorage.setItem(chave, JSON.stringify(vfFilaFlashTarefasVF));
+  }catch(e){}
+}
 async function vfCarregarFilaFlashHojeVF(forcar){
   if(!usuarioAtual || !document.getElementById('pq-flash-hoje')) return;
+  vfGarantirDonoFilaFlashVF();
   if(!temAcessoFlashVF()){ const el = document.getElementById('pq-flash-hoje'); if(el) el.innerHTML = ''; return; } // (05/11) só quem tem acesso ao Flash vê menção a ele
   // (28/12/2026) o forcar (botão de atualizar) passa pela trava: uma carga anterior travada não deixa o botão morto.
   // Só a carga mais nova aplica o resultado e solta a trava
@@ -21413,7 +21560,7 @@ async function vfCarregarFilaFlashHojeVF(forcar){
     // a de cards varria questoes_vf inteira sem índice (9 a 11 s no iPad)
     const hoje = vfChaveDiaLocalVF(new Date());
     const [{data, error}] = await Promise.all([
-      sb.rpc('fila_flash_hoje_vf', {p_hoje: hoje}),
+      pqLer(() => sb.rpc('fila_flash_hoje_vf', {p_hoje: hoje})),
       vfCarregarBibliografiaCacheVF()
     ]);
     if(error) throw error;
@@ -21423,6 +21570,7 @@ async function vfCarregarFilaFlashHojeVF(forcar){
     const prontas = tarefas.map(t => ({...t, cards: Array.isArray(t.cards) ? t.cards : [], feitas: t.feitas || 0, faltam: Math.max(0, (t.cota || 0) - (t.feitas || 0))}));
     vfFilaFlashTarefasVF = prontas;
     vfFilaFlashUltimaCargaVF = Date.now();
+    vfGuardarFilaFlashVF();
     marca('fim');
     const totalMs = Math.round(performance.now() - t0);
     if(totalMs >= 3000 && usuarioAtual){ try{ sb.from('diagnostico_cliente_vf').insert({versao: VERSAO_APP, aparelho: navigator.userAgent, contexto: 'flash-hoje', total_ms: totalMs, marcas}).then(() => {}); }catch(e){} }
@@ -21430,6 +21578,9 @@ async function vfCarregarFilaFlashHojeVF(forcar){
     if(pedidoFila !== vfFilaFlashPedidoVF) return;
     console.error('Flash de hoje:', e);
     vfFilaFlashErroVF = (e && e.message) || 'erro de rede';
+    // (28/12/2026) a falha também vai para o diagnóstico (antes só a demora)
+    marca('erro', String(vfFilaFlashErroVF).slice(0, 200));
+    if(usuarioAtual){ try{ sb.from('diagnostico_cliente_vf').insert({versao: VERSAO_APP, aparelho: navigator.userAgent, contexto: 'flash-hoje-erro', total_ms: Math.round(performance.now() - t0), marcas}).then(() => {}, () => {}); }catch(e2){} }
   }finally{
     if(pedidoFila !== vfFilaFlashPedidoVF) return; // eslint-disable-line no-unsafe-finally
     vfFilaFlashCarregandoVF = false;
@@ -21440,6 +21591,7 @@ async function vfCarregarFilaFlashHojeVF(forcar){
 function vfRenderizarFilaFlashHojeVF(){
   const el = document.getElementById('pq-flash-hoje');
   if(!el) return;
+  vfGarantirDonoFilaFlashVF();
   const tarefas = vfFilaFlashTarefasVF;
   const total = tarefas.reduce((a, t) => a + t.faltam, 0);
   const direita = `<span style="margin-left:auto;flex-shrink:0;display:inline-flex;align-items:center;gap:10px"><span style="font-size:var(--fs-d);color:#888;font-weight:400">${total} card${total===1?'':'s'}</span><button class="pq-flash-atualizar${vfFilaFlashCarregandoVF?' girando':''}" onclick="event.stopPropagation();vfCarregarFilaFlashHojeVF(true)" aria-label="Atualizar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><polyline points="21 3 21 9 15 9"/></svg></button></span>`;
@@ -21539,13 +21691,16 @@ function vfContarRespostaFilaFlashVF(questaoVfId, acertou, tempoMs){
   if(chip && chip.lastElementChild) chip.lastElementChild.innerHTML = vfChipFilaFlashTextoVF(t);
   // a linha da Início também acompanha, sem ir ao banco
   const linha = vfFilaFlashTarefasVF.find(x => x.id === t.id);
-  if(linha){ linha.feitas++; linha.faltam = Math.max(0, linha.faltam - 1); }
+  if(linha){ linha.feitas++; linha.faltam = Math.max(0, linha.faltam - 1); vfGuardarFilaFlashVF(); }
 }
 // voltar o app pra frente com a Início aberta: atualiza (com a mesma trava de 15 s)
 document.addEventListener('visibilitychange', () => {
   if(document.visibilityState !== 'visible') return;
-  const inicio = document.getElementById('aba-inicio');
-  if(inicio && !inicio.classList.contains('hidden')) vfCarregarFilaFlashHojeVF(false);
+  setTimeout(() => { // (28/12/2026) 350 ms: a rede do aparelho ainda está acordando
+    if(document.visibilityState !== 'visible') return;
+    const inicio = document.getElementById('aba-inicio');
+    if(inicio && !inicio.classList.contains('hidden')) vfCarregarFilaFlashHojeVF(false);
+  }, 350);
 });
 
 async function toggleFavoritoVF(questaoVfId){
@@ -27206,7 +27361,7 @@ async function abrirSuperQuestVF(){
   vfAtualizarBotoesSuperQuestVF(false, 'Carregando...');
   pqCarregarRecursosPdfVF().catch(() => {}); // já vai baixando o que o PDF usa
   const [{data: autores, error}, {data: leves}, {data: exclusoes}] = await Promise.all([
-    sb.rpc('usuarios_com_questoes'),
+    pqLer(() => sb.rpc('usuarios_com_questoes')),
     buscarTudoPaginadoVF(() => sb.from('questoes').select('id, autor_id, modulo_pscpp', {count: 'exact'}).eq('anulada', false).order('id')),
     buscarTudoPaginadoVF(() => sb.from('exclusoes').select('questao_id', {count: 'exact'}).eq('usuario_id', usuarioAtual.id).is('resolvido_em', null).order('id'))
   ]);
@@ -34508,7 +34663,7 @@ async function bqCarregar(){
   bqFalhou = false;
   bqAtualizarBotao();
   try{
-    const {data, error} = await sb.rpc('mapa_banco');
+    const {data, error} = await pqLer(() => sb.rpc('mapa_banco'));
     if(error || !data || !Array.isArray(data.celulas)) throw (error || new Error('resposta vazia'));
     const antes = bqDados ? JSON.stringify([bqDados.celulas, bqDados.fora_do_escopo]) : null;
     const depois = JSON.stringify([data.celulas, data.fora_do_escopo]);
@@ -34874,7 +35029,7 @@ async function vfCarregarPreProvaVF(forcar){
   vfPreProvaCarregandoVF = true; vfPreProvaErroVF = '';
   vfRenderizarPreProvaVF();
   try{
-    const {data, error} = await sb.rpc('pre_prova_vf', {p_hoje: vfChaveDiaLocalVF(new Date())});
+    const {data, error} = await pqLer(() => sb.rpc('pre_prova_vf', {p_hoje: vfChaveDiaLocalVF(new Date())}));
     if(error) throw error;
     vfPreProvaDadosVF = (data && data.plano) ? data : null;
     vfPreProvaCarregouVF = true;
@@ -35373,11 +35528,14 @@ function vfContarRespostaPreProvaVF(t, id, acertou){
 // voltar o app pra frente com a pré-prova aberta: atualiza (trava de 15 s)
 document.addEventListener('visibilitychange', () => {
   if(document.visibilityState !== 'visible') return;
-  const inicio = document.getElementById('aba-inicio');
-  const tela = document.getElementById('aba-pre-prova');
-  const telaAberta = tela && !tela.classList.contains('hidden');
-  if((telaAberta && VF_PREPROVA_ABAS_PLANO) || (inicio && !inicio.classList.contains('hidden'))) vfCarregarPreProvaVF(false); // (v378) com as abas do plano desligadas a tela não chama pre_prova_vf
-  if(telaAberta && (vfPreProvaAbaVF === 'mapa' || !VF_PREPROVA_ABAS_PLANO)) vfCarregarMapaPreProvaVF(false); // (v374)
+  setTimeout(() => { // (28/12/2026) 350 ms: a rede do aparelho ainda está acordando
+    if(document.visibilityState !== 'visible') return;
+    const inicio = document.getElementById('aba-inicio');
+    const tela = document.getElementById('aba-pre-prova');
+    const telaAberta = tela && !tela.classList.contains('hidden');
+    if((telaAberta && VF_PREPROVA_ABAS_PLANO) || (inicio && !inicio.classList.contains('hidden'))) vfCarregarPreProvaVF(false); // (v378) com as abas do plano desligadas a tela não chama pre_prova_vf
+    if(telaAberta && (vfPreProvaAbaVF === 'mapa' || !VF_PREPROVA_ABAS_PLANO)) vfCarregarMapaPreProvaVF(false); // (v374)
+  }, 350);
 });
 // app reaberto no meio de um treino da pré-prova: o filtro (com a lista
 // fixa) já voltou do localStorage; aqui voltam o chip e quem já foi respondido
@@ -35541,7 +35699,7 @@ async function vfPPCarregarEstruturaVF(){
   vfRenderizarPreProvaVF();
   try{
     try{ localStorage.removeItem('pq_pp_mapa_estr_velha'); }catch(err){} // (v389) tira antes: o que marcar durante a busca vale pra próxima
-    const [{data, error}, sigPartes] = await Promise.all([sb.rpc('pre_prova_mapa_estrutura_vf'), vfPPAssinaturaPartesVF().catch(() => null)]);
+    const [{data, error}, sigPartes] = await Promise.all([pqLer(() => sb.rpc('pre_prova_mapa_estrutura_vf')), vfPPAssinaturaPartesVF().catch(() => null)]);
     if(error) throw error;
     if(!data || !Array.isArray(data.celulas)) throw new Error('o banco não devolveu o mapa');
     vfPPEstruturaVF = {gerado_em: data.gerado_em, celulas: data.celulas, salvoEm: Date.now(), sigPartes};
@@ -35570,7 +35728,7 @@ async function vfPPCarregarEstudosVF(){
   if(vfPPCarregandoEstudosVF) return;
   vfPPCarregandoEstudosVF = true;
   try{
-    const {data, error} = await sb.rpc('pre_prova_estudos_vf');
+    const {data, error} = await pqLer(() => sb.rpc('pre_prova_estudos_vf'));
     if(error) throw error;
     vfPPEstudosVF = data && Array.isArray(data.estudos) ? data.estudos : [];
   }catch(e){ console.warn('Projeto 2 weeks (estudos):', e); vfPPEstudosVF = []; }
@@ -35647,7 +35805,7 @@ async function vfPPCarregarVoltasVF(){
   if(vfPPCarregandoVoltasVF) return;
   vfPPCarregandoVoltasVF = true;
   try{
-    const {data, error} = await sb.rpc('pre_prova_voltas_vf');
+    const {data, error} = await pqLer(() => sb.rpc('pre_prova_voltas_vf'));
     if(error) throw error;
     vfPPVoltasVF = Array.isArray(data) ? data : [];
   }catch(e){ console.warn('Projeto 2 weeks (voltas):', e); }
@@ -35746,8 +35904,8 @@ async function vfPPCarregarProgressoVF(){
   vfRenderizarPreProvaVF();
   try{
     const [{data, error}, rm] = await Promise.all([
-      sb.rpc('pre_prova_mapa_progresso_vf', {p_hoje: vfPPHojeISOVF()}),
-      Promise.resolve(sb.rpc('pre_prova_mapa_marcas_vf')).catch(err => ({data: null, error: err}))
+      pqLer(() => sb.rpc('pre_prova_mapa_progresso_vf', {p_hoje: vfPPHojeISOVF()})),
+      pqLer(() => sb.rpc('pre_prova_mapa_marcas_vf')).catch(err => ({data: null, error: err}))
     ]);
     if(error) throw error;
     // (20/12/2026) o tempo do dia também só conta a partir do início do projeto
@@ -36224,8 +36382,8 @@ async function vfComecarCapituloMapaPreProvaVF(bib, capitulo, filtro, rotulo, es
   try{
     // (28/12/2026) quadrado de estudo separado: a fila vem do estudo, no mesmo formato
     const {data, error} = estudo
-      ? await sb.rpc('pre_prova_estudo_cards_vf', {p_estudo: estudo, p_bib: bib, p_capitulo: capitulo})
-      : await sb.rpc('pre_prova_mapa_cards_v2_vf', {p_bib: bib, p_capitulo: capitulo, p_filtro: filtro || null}); // (25/12/2026) v2: com o grupo de cada cartão
+      ? await pqLer(() => sb.rpc('pre_prova_estudo_cards_vf', {p_estudo: estudo, p_bib: bib, p_capitulo: capitulo}))
+      : await pqLer(() => sb.rpc('pre_prova_mapa_cards_v2_vf', {p_bib: bib, p_capitulo: capitulo, p_filtro: filtro || null})); // (25/12/2026) v2: com o grupo de cada cartão
     if(error) throw error;
     const fila = data && Array.isArray(data.fila) ? data.fila : [];
     if(!fila.length){ vfPreProvaAvisarVF(`Nenhum card seu em "${rotulo}".`); return; }
