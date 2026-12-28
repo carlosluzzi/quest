@@ -21,11 +21,8 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://pilotquest.com.br/assets/og-image.png">
 <link rel="manifest" href="manifest.json">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://jenzxycerdtjpkrzesia.supabase.co">
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
-<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;700&display=swap" rel="stylesheet">
 <style>
 :root{
   /* Escala tipográfica: razão consistente Major Second (1.125), mesma
@@ -79,8 +76,6 @@ Carlos) — saiu a fonte de asterisco da v368 */
 input[type="password"]{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif !important;-webkit-text-security:disc}
 body{margin:0;font-family:'PQMatematica',-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background-color:#FBFBFA;color:#111;font-size:var(--fs-d);height:100%;position:fixed;inset:0;width:100%;overflow:hidden;overscroll-behavior:none}
 #bg-fixed{position:fixed;top:0;left:0;right:0;bottom:0;z-index:-1;background-color:#FBFBFA;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cg fill='none' stroke='%230C447C' stroke-width='0.5' opacity='0.045'%3E%3Cline x1='0' y1='0' x2='140' y2='0'/%3E%3Cline x1='0' y1='0' x2='0' y2='140'/%3E%3C/g%3E%3C/svg%3E");background-repeat:repeat}
-.appname{font-size:var(--fs-h);font-weight:400;display:flex;align-items:center;gap:6px;color:#0B1D45;letter-spacing:-0.6px;font-family:'Poppins',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
-.appname b{font-weight:700}
 .section-title{font-size:var(--fs-e);font-weight:700;color:#555;text-transform:uppercase;letter-spacing:0.04em;margin-bottom:14px;margin-top:32px;display:flex;align-items:center;gap:6px}
 .section-title:first-child{margin-top:0}
 .config-title{font-size:var(--fs-f);font-weight:500;margin:0 0 16px 0;color:#111}
@@ -754,7 +749,6 @@ html[data-tema="escuro"] .vf-mais-seg button.sel{background:#B23A34;border-color
    borda cinza -> borda escura, mantendo a cor/hue de destaque.
    Vem ANTES do bloco escrito a mao, que tem a ultima palavra.
    ============================================================ */
-html[data-tema="escuro"] .appname{color:#90A8DE !important}
 html[data-tema="escuro"] .section-title{color:#DCD8D0 !important}
 html[data-tema="escuro"] .config-title{color:#EDEAE3 !important}
 html[data-tema="escuro"] .config-label{color:#EDEAE3 !important}
@@ -3694,7 +3688,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-28-459';
+const VERSAO_APP = '2026-12-28-460';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -4803,13 +4797,6 @@ async function mostrarAppShell(){
   // todos esses carregamentos são independentes entre si – rodar em paralelo
   // em vez de um atrás do outro é o que faz a tela abrir rápido, mesmo com
   // várias notificações pra checar
-  // dispara o pré-carregamento das bibliotecas de PDF/planilha/gráfico por
-  // trás, sem esperar (por isso sem "await" aqui) — não atrasa a abertura
-  // do app, mas se a pessoa for usar upload ou o gráfico depois, é bem
-  // provável que já esteja pronto, sem espera extra
-  carregarBibliotecaSobDemanda('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', () => typeof pdfjsLib !== 'undefined').catch(()=>{});
-  carregarBibliotecaSobDemanda('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', () => typeof XLSX !== 'undefined').catch(()=>{});
-  carregarBibliotecaSobDemanda('https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.5.0/chart.umd.min.js', () => typeof Chart !== 'undefined').catch(()=>{});
 
   await Promise.all([
     carregarBibliografia(),
@@ -30391,7 +30378,9 @@ function formatarRotuloEvolucao(chave, granularidade){
   return new Date(chave+'T00:00:00').toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'});
 }
 
+let pedidoGraficoEvolucao = 0; // (28/12/2026) só o pedido mais novo desenha (o Chart agora carrega na hora)
 async function renderizarGraficoEvolucao(){
+  const pedido = ++pedidoGraficoEvolucao;
   const {granularidade, pontos} = calcularEvolucaoSemanalModulo();
   const elVazio = document.getElementById('metricas-evolucao-vazio');
   const canvas = document.getElementById('grafico-evolucao');
@@ -30415,6 +30404,7 @@ async function renderizarGraficoEvolucao(){
   elVazio.classList.add('hidden');
   try{
     await carregarBibliotecaSobDemanda('https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.5.0/chart.umd.min.js', () => typeof Chart !== 'undefined');
+    if(pedido !== pedidoGraficoEvolucao) return; // chegou outro pedido enquanto a biblioteca carregava
     graficoEvolucao = new Chart(canvas, {
       type: 'line',
       data: {
@@ -30447,6 +30437,7 @@ async function renderizarGraficoEvolucao(){
     });
   }catch(erroGrafico){
     console.error('Erro ao desenhar gráfico de evolução:', erroGrafico);
+    if(pedido !== pedidoGraficoEvolucao) return; // erro de um pedido velho não cobre o mais novo
     canvas.classList.add('hidden');
     elVazio.textContent = 'Não consegui carregar o gráfico agora. Tenta recarregar a página.';
     elVazio.classList.remove('hidden');
@@ -32021,8 +32012,19 @@ function carregarBibliotecaSobDemanda(url, jaEstaDisponivel){
   bibliotecasCarregando[url] = new Promise((resolve, reject) => {
     const script = document.createElement('script');
     script.src = url;
-    script.onload = resolve;
-    script.onerror = () => reject(new Error('Não consegui carregar um componente necessário (' + url.split('/').pop() + '). Confere sua internet e tenta de novo.'));
+    let acabou = false;
+    // (28/12/2026) falhou ou passou de 20 s: tira a promessa guardada e a tag, para a próxima tentativa carregar de novo
+    const falhar = () => {
+      if(acabou) return;
+      acabou = true;
+      clearTimeout(limite);
+      delete bibliotecasCarregando[url];
+      script.remove();
+      reject(new Error('Não consegui carregar um componente necessário (' + url.split('/').pop() + '). Confere sua internet e tenta de novo.'));
+    };
+    const limite = setTimeout(falhar, 20000);
+    script.onload = () => { if(acabou) return; acabou = true; clearTimeout(limite); resolve(); };
+    script.onerror = falhar;
     document.head.appendChild(script);
   });
   return bibliotecasCarregando[url];
