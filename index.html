@@ -3672,7 +3672,18 @@ pausado) trocam só via classList, sem reescrever HTML nenhum -->
 <!-- ============================================================ -->
 <!-- SDK do Supabase -->
 <!-- ============================================================ -->
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"></script>
+<script>
+// (28/12/2026) sem a biblioteca do Supabase o script principal não roda: avisa no splash e recarrega quando a internet voltar
+(function(){
+  if(window.supabase) return;
+  var splash = document.getElementById('view-splash');
+  var barra = splash && splash.querySelector('.loading-bar');
+  if(barra) barra.outerHTML = '<div style="text-align:center;font-size:var(--fs-d,14px);color:#888;line-height:1.4">Não consegui carregar. Confere sua internet.</div>'
+    + '<button type="button" class="btn-primario" style="margin-top:16px;width:auto;padding:10px 22px" onclick="location.reload()">Tentar de novo</button>';
+  window.addEventListener('online', function(){ location.reload(); });
+})();
+</script>
 
 <script>
 /* ============================================================
@@ -3688,7 +3699,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-28-460';
+const VERSAO_APP = '2026-12-28-461';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
