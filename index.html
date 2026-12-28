@@ -3689,17 +3689,43 @@ pausado) trocam só via classList, sem reescrever HTML nenhum -->
 /* ============================================================
    ESTADO GLOBAL
    ============================================================ */
+// (28/12/2026) limite de tempo em toda chamada, num ponto só. O temporizador NÃO é limpo quando
+// chegam os cabeçalhos: o prazo vale até o fim da leitura do corpo (abortar depois de lido não faz
+// mal). Respeita o signal de quem chamou. Estourou: falha como falharia por rede, sem repetir.
+function pqFetchComPrazo(input, init, ms){
+  const opcoes = Object.assign({}, init || {});
+  const ctrl = new AbortController();
+  const deFora = opcoes.signal || (input && typeof input === 'object' && input.signal) || null;
+  if(deFora){
+    if(deFora.aborted) ctrl.abort(deFora.reason);
+    else deFora.addEventListener('abort', () => ctrl.abort(deFora.reason), {once: true});
+  }
+  setTimeout(() => ctrl.abort(new DOMException('Tempo esgotado (' + Math.round(ms / 1000) + ' s)', 'TimeoutError')), ms);
+  opcoes.signal = ctrl.signal;
+  return fetch(input, opcoes);
+}
+// prazo do cliente do Supabase conforme o endereço e o método (o tempo real é websocket e não passa aqui)
+function pqFetchComLimite(input, init){
+  const url = typeof input === 'string' ? input : (input && input.url) || String(input);
+  const metodo = String((init && init.method) || (input && typeof input === 'object' && input.method) || 'GET').toUpperCase();
+  let ms;
+  if(url.includes('/storage/v1/') || url.includes('/functions/v1/')) ms = 60000;
+  else if(url.includes('/rest/v1/rpc/') || metodo === 'GET' || metodo === 'HEAD') ms = 20000;
+  else ms = 30000;
+  return pqFetchComPrazo(input, init, ms);
+}
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {
     persistSession: true,
     autoRefreshToken: true,
     storage: window.localStorage
-  }
+  },
+  global: { fetch: pqFetchComLimite }
 });
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-28-462';
+const VERSAO_APP = '2026-12-28-463';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -4758,10 +4784,10 @@ async function conectorChamarAuth(caminho, opcoes){
   const {data: sess} = await sb.auth.getSession();
   const token = sess && sess.session ? sess.session.access_token : null;
   if(!token) throw new Error('sessão não encontrada');
-  const r = await fetch(`${SUPABASE_URL}/auth/v1/oauth/authorizations/${caminho}`, {
+  const r = await pqFetchComPrazo(`${SUPABASE_URL}/auth/v1/oauth/authorizations/${caminho}`, { // (28/12/2026) 20 s
     ...(opcoes || {}),
     headers: {'Authorization': `Bearer ${token}`, 'apikey': SUPABASE_ANON_KEY, 'Content-Type': 'application/json'}
-  });
+  }, 20000);
   const corpo = await r.json().catch(() => ({}));
   if(!r.ok) throw new Error(corpo.msg || corpo.error_description || corpo.message || `erro ${r.status}`);
   return corpo;
@@ -21366,11 +21392,15 @@ async function vfCardsDoTrechoFilaFlashVF(f, mapa){
   resultado.cards = (meus || []).map(q => q.id);
   return resultado;
 }
+var vfFilaFlashPedidoVF = 0;
 async function vfCarregarFilaFlashHojeVF(forcar){
   if(!usuarioAtual || !document.getElementById('pq-flash-hoje')) return;
   if(!temAcessoFlashVF()){ const el = document.getElementById('pq-flash-hoje'); if(el) el.innerHTML = ''; return; } // (05/11) só quem tem acesso ao Flash vê menção a ele
-  if(vfFilaFlashCarregandoVF) return;
+  // (28/12/2026) o forcar (botão de atualizar) passa pela trava: uma carga anterior travada não deixa o botão morto.
+  // Só a carga mais nova aplica o resultado e solta a trava
+  if(vfFilaFlashCarregandoVF && !forcar) return;
   if(!forcar && Date.now() - vfFilaFlashUltimaCargaVF < 15000){ vfRenderizarFilaFlashHojeVF(); return; }
+  const pedidoFila = ++vfFilaFlashPedidoVF;
   vfFilaFlashCarregandoVF = true; vfFilaFlashErroVF = '';
   if(!vfFilaFlashTarefasVF.length) vfRenderizarFilaFlashHojeVF(); // esqueleto "Carregando…"
   document.querySelectorAll('.pq-flash-atualizar').forEach(b => b.classList.add('girando'));
@@ -21387,6 +21417,7 @@ async function vfCarregarFilaFlashHojeVF(forcar){
       vfCarregarBibliografiaCacheVF()
     ]);
     if(error) throw error;
+    if(pedidoFila !== vfFilaFlashPedidoVF) return; // chegou uma carga mais nova
     const tarefas = Array.isArray(data) ? data : [];
     marca('rpc', tarefas.length);
     const prontas = tarefas.map(t => ({...t, cards: Array.isArray(t.cards) ? t.cards : [], feitas: t.feitas || 0, faltam: Math.max(0, (t.cota || 0) - (t.feitas || 0))}));
@@ -21396,9 +21427,11 @@ async function vfCarregarFilaFlashHojeVF(forcar){
     const totalMs = Math.round(performance.now() - t0);
     if(totalMs >= 3000 && usuarioAtual){ try{ sb.from('diagnostico_cliente_vf').insert({versao: VERSAO_APP, aparelho: navigator.userAgent, contexto: 'flash-hoje', total_ms: totalMs, marcas}).then(() => {}); }catch(e){} }
   }catch(e){
+    if(pedidoFila !== vfFilaFlashPedidoVF) return;
     console.error('Flash de hoje:', e);
     vfFilaFlashErroVF = (e && e.message) || 'erro de rede';
   }finally{
+    if(pedidoFila !== vfFilaFlashPedidoVF) return; // eslint-disable-line no-unsafe-finally
     vfFilaFlashCarregandoVF = false;
     document.querySelectorAll('.pq-flash-atualizar').forEach(b => b.classList.remove('girando'));
     vfRenderizarFilaFlashHojeVF();
@@ -26745,7 +26778,7 @@ function pqCarregarRecursosPdfVF(){
       pqCarregarScriptVF('https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js', 'fontkit')
     ]);
     const faces = await Promise.all(PQPDF_FACES.map(async f => {
-      const r = await fetch(PQPDF_CDN_FONTE + f.f);
+      const r = await pqFetchComPrazo(PQPDF_CDN_FONTE + f.f, undefined, 60000); // (28/12/2026) download de arquivo: 60 s
       if(!r.ok) throw new Error('não consegui baixar a fonte ' + f.f);
       return {...f, bytes: new Uint8Array(await r.arrayBuffer())};
     }));
@@ -27630,10 +27663,10 @@ async function confirmarExclusaoCaderno(){
   if(cadernoInfo?.id_atividade_tracker){
     try{
       const {data: {session}} = await sb.auth.getSession();
-      const resp = await fetch(`${TRACKER_INTERMEDIARIA_URL}?id_atividade=${encodeURIComponent(cadernoInfo.id_atividade_tracker)}`, {
+      const resp = await pqFetchComPrazo(`${TRACKER_INTERMEDIARIA_URL}?id_atividade=${encodeURIComponent(cadernoInfo.id_atividade_tracker)}`, { // (28/12/2026) Tracker, apagar: 30 s
         method: 'DELETE',
         headers: {'Authorization': `Bearer ${session?.access_token}`}
-      });
+      }, 30000);
       const resultado = await resp.json().catch(()=>({ok:false, erro:'resposta inválida'}));
       if(!resultado.ok && resp.status !== 404){
         // 404 (já não existe lá) não é motivo pra travar — qualquer outro
@@ -29465,10 +29498,10 @@ async function vfAquecerTrackerVF(){
   try{
     const {data: {session}} = await sb.auth.getSession();
     if(!session?.access_token) return;
-    fetch(`${TRACKER_INTERMEDIARIA_URL}?ping=1`, {
+    pqFetchComPrazo(`${TRACKER_INTERMEDIARIA_URL}?ping=1`, { // (28/12/2026) Tracker, leitura curta: 10 s
       method: 'GET',
       headers: {'Authorization': `Bearer ${session.access_token}`}
-    }).catch(() => {});
+    }, 10000).catch(() => {});
   }catch(e){ /* silencioso - é só aquecimento, não afeta o envio real */ }
 }
 
@@ -29592,11 +29625,11 @@ async function confirmarEnvioTracker(){
 
   try{
     const {data: {session}} = await sb.auth.getSession();
-    const resp = await fetch(TRACKER_INTERMEDIARIA_URL, {
+    const resp = await pqFetchComPrazo(TRACKER_INTERMEDIARIA_URL, { // (28/12/2026) Tracker, envio: 30 s
       method: 'POST',
       headers: {'Content-Type':'application/json', 'Authorization': `Bearer ${session?.access_token}`},
       body: JSON.stringify(payload)
-    });
+    }, 30000);
     const resultado = await resp.json();
     if(resultado.ok){
       vfAtualizarAvisoVF(`Enviado como ${resultado.id_atividade} – ${resultado.questoes_gravadas} questões registradas no Tracker.`);
@@ -32103,7 +32136,7 @@ async function obterWorkerSrcSeguro(){
   // cdnjs, evita um travamento silencioso conhecido do pdf.js quando o
   // worker é carregado de um domínio diferente (sem erro nenhum, só trava
   // pra sempre) — https://github.com/mozilla/pdf.js/issues/7304
-  const resposta = await fetch('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js');
+  const resposta = await pqFetchComPrazo('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js', undefined, 60000); // (28/12/2026) download de arquivo: 60 s
   if(!resposta.ok) throw new Error('não consegui baixar o worker do pdf.js (status ' + resposta.status + ')');
   const codigo = await resposta.text();
   workerBlobUrlCache = URL.createObjectURL(new Blob([codigo], {type:'application/javascript'}));
@@ -33788,7 +33821,8 @@ async function buscarCadernoAdmin(){
       indicador.style.height='44px';
       seta.classList.add('escondida');
       spinner.classList.add('girando');
-      try{ await atualizarAbaAtual(); }catch(e){}
+      // (28/12/2026) teto de 12 s: passou disso, o indicador some mesmo sem a carga ter voltado
+      try{ await Promise.race([Promise.resolve().then(() => atualizarAbaAtual()).catch(() => {}), new Promise(r => setTimeout(r, 12000))]); }catch(e){}
       finalizarCarregamento();
       atualizando=false;
     }else{
