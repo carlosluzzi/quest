@@ -3694,7 +3694,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-28-457';
+const VERSAO_APP = '2026-12-28-458';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -22238,7 +22238,11 @@ function vfRegistrarInconsistenciaVF(linhaQuestao){
 function vfHtmlBadgeInconsistenteVF(questaoVfId){
   const estiloBase = 'background:#B23A34;color:#fff;font-size:var(--fs-a);font-weight:700;padding:3px 9px;border-radius:4px;letter-spacing:.03em;white-space:nowrap;display:inline-flex;align-items:center;gap:5px';
   const resumo = vfInconsistenciasVF.get(questaoVfId);
-  if(!resumo) return `<span style="${estiloBase}" title="Marcado como inconsistente no gabarito de origem">INCONSISTENTE</span>`;
+  if(!resumo){
+    // (28/12/2026) sem resumo: para quem pode gravar, o selo abre um painel mínimo só com "Tirar selo"
+    if(usuarioAtual?.is_admin) return `<button type="button" class="vf-badge-inconsistente" data-questao-id="${questaoVfId}" aria-expanded="false" onclick="event.stopPropagation();vfAlternarPainelSoSeloVF(this,'${questaoVfId}')" style="${estiloBase};border:none;cursor:pointer;font-family:inherit" title="Marcado como inconsistente no gabarito de origem">INCONSISTENTE</button>`;
+    return `<span style="${estiloBase}" title="Marcado como inconsistente no gabarito de origem">INCONSISTENTE</span>`;
+  }
   return `<button type="button" class="vf-badge-inconsistente" data-questao-id="${questaoVfId}" aria-expanded="false" onclick="event.stopPropagation();vfAlternarPainelInconsistenciaVF(this,'${questaoVfId}')" style="${estiloBase};border:none;cursor:pointer;font-family:inherit" title="Ver o resumo do erro da fonte">INCONSISTENTE<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button>`;
 }
 let vfPainelInconsistenciaAbertoParaVF = null;
@@ -22346,6 +22350,47 @@ async function vfRetirarContestacaoVF(questaoVfId, divId){
   d.contestacoes_divergencia_vf = (d.contestacoes_divergencia_vf || []).filter(c => c.id !== pend.id);
   vfRenderizarPainelDivergenciaVF(questaoVfId);
 }
+// (28/12/2026) "Tirar selo" no painel do selo INCONSISTENTE (só para quem pode gravar). Não apaga a
+// linha de inconsistencias_vf: o resumo fica guardado; só desliga o campo inconsistente do cartão
+function vfHtmlRodapeTirarSeloVF(questaoVfId){
+  if(!usuarioAtual?.is_admin) return '';
+  return `<div class="vf-tirar-selo" style="margin-top:12px;padding-top:10px;border-top:0.5px solid #E6E6E3;display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap">
+    <button type="button" onclick="event.stopPropagation();vfPedirTirarSeloVF(this,'${questaoVfId}')" style="background:none;border:0.5px solid #ddd;border-radius:6px;color:#888;font-size:var(--fs-a);font-family:inherit;padding:5px 10px;cursor:pointer">Tirar selo</button>
+  </div>`;
+}
+function vfAlternarPainelSoSeloVF(btn, questaoVfId){
+  if(vfPainelInconsistenciaAbertoParaVF === questaoVfId){ vfFecharPainelInconsistenciaVF(); return; }
+  vfAbrirPainelInconsistenciaVF(btn, questaoVfId, `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+      <span style="font-size:var(--fs-a);color:#888">Marcado como inconsistente, sem resumo guardado.</span>
+      <button type="button" onclick="vfFecharPainelInconsistenciaVF()" style="background:none;border:none;color:#888;font-size:var(--fs-e);cursor:pointer;padding:4px 6px;line-height:1" title="Fechar">✕</button>
+    </div>
+    ${vfHtmlRodapeTirarSeloVF(questaoVfId)}`);
+}
+function vfPedirTirarSeloVF(btn, questaoVfId){
+  const caixa = btn && btn.closest('.vf-tirar-selo');
+  if(!caixa) return;
+  caixa.innerHTML = `<span style="font-size:var(--fs-a);color:#555;flex:1 1 auto">Tirar o selo de inconsistente deste cartão?</span>
+    <button type="button" onclick="event.stopPropagation();vfFecharPainelInconsistenciaVF()" style="background:none;border:0.5px solid #ddd;border-radius:6px;color:#888;font-size:var(--fs-a);font-family:inherit;padding:5px 10px;cursor:pointer">Cancelar</button>
+    <button type="button" onclick="event.stopPropagation();vfTirarSeloInconsistenteVF(this,'${questaoVfId}')" style="background:#B23A34;border:none;border-radius:6px;color:#fff;font-size:var(--fs-a);font-family:inherit;padding:5px 10px;cursor:pointer">Tirar</button>`;
+}
+async function vfTirarSeloInconsistenteVF(btn, questaoVfId){
+  if(!usuarioAtual?.is_admin) return;
+  const caixa = btn && btn.closest('.vf-tirar-selo');
+  if(btn){ btn.disabled = true; btn.textContent = 'Tirando…'; }
+  const {error} = await vfQuestoesVfEscritaVF().update({inconsistente: false}).eq('id', questaoVfId);
+  if(error){
+    console.error('Tirar selo de inconsistente:', error);
+    if(caixa) caixa.innerHTML = `<span style="font-size:var(--fs-a);color:#B00020">Não consegui tirar o selo: ${escapeHtml(error.message || String(error))}</span>`;
+    else alert('Não consegui tirar o selo: ' + (error.message || error));
+    return;
+  }
+  const itemNoPool = estadoVF?.pool?.find(i => i.id === questaoVfId) || estadoVF?.historico?.find(h => h.item.id === questaoVfId)?.item;
+  if(itemNoPool) itemNoPool.inconsistente = false;
+  (estadoVF?.historico || []).forEach(h => { if(h.item && h.item.id === questaoVfId) h.item.inconsistente = false; });
+  vfFecharPainelInconsistenciaVF();
+  renderizarItemVF();
+}
 function vfAlternarPainelInconsistenciaVF(btn, questaoVfId){
   if(vfPainelInconsistenciaAbertoParaVF === questaoVfId){ vfFecharPainelInconsistenciaVF(); return; }
   vfAbrirPainelInconsistenciaVF(btn, questaoVfId);
@@ -22372,7 +22417,8 @@ function vfAbrirPainelInconsistenciaVF(btn, questaoVfId, htmlProntoVF){
     ${secao('O correto seria', resumo.o_que_seria_correto)}
     ${secao('Por quê', resumo.por_que)}
     ${secao('Na prova', resumo.como_estudar, 'background:#FAEEDA;border-left:4px solid #EF9F27;border-radius:6px;padding:8px 10px;color:#4A2E05')}
-    <div style="margin-top:14px;font-size:var(--fs-a);color:#999">Resposta do app segue o livro.</div>`;
+    <div style="margin-top:14px;font-size:var(--fs-a);color:#999">Resposta do app segue o livro.</div>
+    ${vfHtmlRodapeTirarSeloVF(questaoVfId)}`;
   painel.classList.remove('hidden');
   const desktop = window.matchMedia('(min-width: 1100px)').matches;
   const content = document.getElementById('content');
