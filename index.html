@@ -3620,7 +3620,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-28-467';
+const VERSAO_APP = '2026-12-30-468';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -32211,7 +32211,7 @@ function ehNumeralRomanoValido(s){ return s.length > 0 && REGEX_ROMANO_VALIDO.te
 // ("Único", "Appendix E", "Anexo G"). Publicações como a PIANC 121 pedem
 // capítulos E anexos (caps. 1 a 3 + Appendix E e G), e o anexo não é
 // "Chapter 4" - é outra numeração, com rótulo próprio
-const VF_RE_CAP_AUTOROTULADO_VF = /^(?:[ÚUúu]nico|anexos?|annexe?s?|ap[êe]ndices?|appendix|appendices)\b/i;
+const VF_RE_CAP_AUTOROTULADO_VF = /^(?:[ÚUúu]nico|conven[çc][ãa]o|protocolos?|anexos?|annexe?s?|ap[êe]ndices?|appendix|appendices)\b/i;
 function vfOrdemCapituloVF(c){
   const s = String(c == null ? '' : c).trim();
   const n = parseFloat(s);
@@ -36922,7 +36922,7 @@ async function vfMarcarFuiMalMapaVF(i, marcar){
   try{
     const {data, error} = await sb.rpc('pre_prova_mapa_marcar_vf', {p_bib: x.bib, p_capitulo: x.capitulo, p_filtro: x.filtro || null, p_marcar: !!marcar});
     if(error) throw error;
-    if(!data) throw new Error('nenhum plano de pré-prova ativo');
+    if(!data) throw new Error('nenhum projeto de revisão ativo');
     if(vez !== vfPPMarcaVezVF[k]) return; // já trocou de novo depois
     if(marcar && data.marcado_em) vfPreProvaMarcasVF.set(k, data.marcado_em);
     vfPPSalvarMarcasVF();
