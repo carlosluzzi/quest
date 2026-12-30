@@ -1586,13 +1586,19 @@ html[data-tema="escuro"] .pp-botao:active{background:#161616}
 html[data-tema="escuro"] .pp-botao-icone{background:#3A2522 !important;color:#E07C6F !important}
 html[data-tema="escuro"] .pp-botao-num b{color:#EDEAE3 !important}
 html[data-tema="escuro"] .pp-botao-sub,html[data-tema="escuro"] .pp-botao-num span,html[data-tema="escuro"] .pp-ritmo-meta,html[data-tema="escuro"] .pp-ritmo .bq-num-val small{color:#9D9A93 !important}
-/* (v372) chip da pré-prova = botão de voltar: setinha antes do relógio. A
-   setinha ocupa o espaço que sai do respiro (padding/gap menores), então o
-   chip fica do mesmo tamanho e a linha "N de M certas" não quebra */
-.pq-chip-fila-flash.pq-chip-voltar{cursor:pointer;gap:4px;padding-left:7px;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
-.pq-chip-fila-flash.pq-chip-voltar:active{background:#F2F2F0}
-.pq-chip-fila-flash .pq-chip-seta{width:11px;height:11px;color:#888;margin-right:-1px}
-html[data-tema="escuro"] .pq-chip-fila-flash.pq-chip-voltar:active{background:#1C1C1B}
+/* (v469) treino do Projeto 2 weeks: botão de voltar separado e, à direita dele, o
+   relógio + olho, que abre o painel com os números do quadrado */
+@media(max-width:600px){.pq-so-largo{display:none}} /* no celular a linha tem de caber com os dois botões */
+.pq-chip-grupo{display:inline-flex;align-items:center;gap:6px;flex-shrink:0}
+.pq-chip-fila-flash.pq-chip-voltar,.pq-chip-fila-flash.pq-chip-info{font-family:inherit;margin:0;cursor:pointer;position:relative;-webkit-appearance:none;appearance:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+.pq-chip-fila-flash.pq-chip-voltar{align-self:stretch;justify-content:center;padding:3px 9px}
+.pq-chip-fila-flash.pq-chip-info{gap:4px;padding:3px 9px}
+.pq-chip-fila-flash.pq-chip-voltar::after,.pq-chip-fila-flash.pq-chip-info::after{content:"";position:absolute;inset:-9px -3px}
+.pq-chip-fila-flash.pq-chip-voltar:active,.pq-chip-fila-flash.pq-chip-info:active{background:#F2F2F0}
+.pq-chip-fila-flash .pq-chip-seta{width:13px;height:13px;color:#888}
+@media(hover:hover){.pq-chip-fila-flash.pq-chip-voltar:hover,.pq-chip-fila-flash.pq-chip-info:hover{background:#F7F7F5}}
+html[data-tema="escuro"] .pq-chip-fila-flash.pq-chip-voltar:active,html[data-tema="escuro"] .pq-chip-fila-flash.pq-chip-info:active{background:#1C1C1B}
+@media(hover:hover){html[data-tema="escuro"] .pq-chip-fila-flash.pq-chip-voltar:hover,html[data-tema="escuro"] .pq-chip-fila-flash.pq-chip-info:hover{background:#1C1C1B}}
 html[data-tema="escuro"] .pq-chip-fila-flash .pq-chip-seta{color:#9D9A93}
 /* (v374) Mapa da pré-prova: seletor nova/antiga */
 .pp-edital{margin:0 0 12px}
@@ -3620,7 +3626,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-30-468';
+const VERSAO_APP = '2026-12-30-469';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -19251,7 +19257,7 @@ function renderizarItemVF(){
     ${contadorVarreduraHtml}
     <div style="display:flex;flex-direction:column;gap:2px;padding:2px 2px 14px;color:#888;font-size:var(--fs-c)">
       <div style="display:flex;justify-content:space-between;align-items:center">
-        <span style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">${estadoVF.acertosSessao} de ${estadoVF.respondidasSessao} certas nessa sessão <button class="btn-icone-pequeno" onclick="abrirModal('modal-info-fisher-yates-vf')"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span>${vfChipFilaFlashVF()}
+        <span style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">${estadoVF.acertosSessao} de ${estadoVF.respondidasSessao} certas${vfTarefaFilaFlashAtivaVF && vfTarefaFilaFlashAtivaVF.preProva ? '<span class="pq-so-largo"> nessa sessão</span>' : ' nessa sessão'} <button class="btn-icone-pequeno" onclick="abrirModal('modal-info-fisher-yates-vf')"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span>${vfChipFilaFlashVF()}
       </div>
     </div>`;
 
@@ -22128,8 +22134,8 @@ function vfChipFilaFlashVF(){
   const t = vfTarefaFilaFlashAtivaVF;
   if(!t) return '';
   // (05/11 -340) opção 5: contador discreto à direita da linha "N de M certas" - relógio vermelho + "29 de 37"
-  // (v372) no treino da pré-prova o chip é o botão de voltar pra lista: setinha antes, toque leva pra tela
-  if(t.preProva) return `<span class="pq-chip-fila-flash pq-chip-voltar" id="vf-chip-fila-flash" role="button" tabindex="0" title="Voltar ao Projeto 2 weeks · ${escapeHtml(t.rotulo)}" onclick="vfVoltarPreProvaVF()"><svg class="pq-chip-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span>${vfChipFilaFlashTextoVF(t)}</span></span>`;
+  // (v469) no Projeto 2 weeks são dois: a setinha só volta; o relógio + olho abre o painel com os números
+  if(t.preProva) return `<span class="pq-chip-grupo"><button type="button" class="pq-chip-fila-flash pq-chip-voltar" title="Voltar ao Projeto 2 weeks" aria-label="Voltar ao Projeto 2 weeks" onclick="bqFecharPainel();vfVoltarPreProvaVF()"><svg class="pq-chip-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button><button type="button" class="pq-chip-fila-flash pq-chip-info" id="vf-chip-fila-flash" aria-label="Ver os números deste treino" onclick="vfTocarChipTreinoPreProvaVF()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span>${vfChipFilaFlashTextoVF(t)}</span></button></span>`;
   return `<span class="pq-chip-fila-flash" id="vf-chip-fila-flash" title="${escapeHtml(t.rotulo)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span>${vfChipFilaFlashTextoVF(t)}</span></span>`;
 }
 function vfContarRespostaFilaFlashVF(questaoVfId, acertou, tempoMs){
@@ -35757,7 +35763,7 @@ function bqMostrarPainel(html, ancora){
   }, 0);
 }
 function bqFecharPainelSeFora(e){
-  if(e && e.target && e.target.closest && (e.target.closest('#bq-painel') || e.target.closest('.bq-chip') || e.target.closest('.bq-pub-nome'))) return;
+  if(e && e.target && e.target.closest && (e.target.closest('#bq-painel') || e.target.closest('.bq-chip') || e.target.closest('.bq-pub-nome') || e.target.closest('.pq-chip-info'))) return;
   bqFecharPainel();
 }
 function bqFecharPainelEsc(e){ if(e.key === 'Escape') bqFecharPainel(); }
@@ -36046,6 +36052,7 @@ function vfContarRespostaPreProvaVF(t, id, acertou){
   const chip = document.getElementById('vf-chip-fila-flash');
   if(chip && chip.lastElementChild) chip.lastElementChild.innerHTML = vfChipFilaFlashTextoVF(t);
   if(o.tipo === 'mapa') vfContarRespostaMapaPreProvaVF(o, novoNoPlano, acertou);
+  vfAtualizarPainelTreinoPreProvaVF(); // (v469) painel aberto acompanha a resposta
   vfFilaFlashUltimaCargaVF = 0; // o "Flash de hoje" recontará na próxima vez que a Início abrir
   vfPPAgendarGravacaoVF('treino', vfSalvarTreinoPreProvaVF);
 }
@@ -36909,6 +36916,85 @@ function vfAbrirPainelChipMapaVF(i, ancora){
     </div>`;
   bqMostrarPainel(html, ancora);
 }
+// ---------- (v469) painel do relógio + olho, durante o treino ----------
+// mesmo painel do quadrado do mapa. Mouse em cima abre e tirar fecha; clique ou toque prende aberto
+let vfPainelTreinoModoVF = null; // 'mouse' (abriu passando por cima) ou 'preso' (clique/toque)
+let vfPainelTreinoTimerVF = null;
+function vfPainelTreinoAbertoVF(){
+  const p = document.getElementById('bq-painel');
+  return !!(p && !p.classList.contains('hidden') && p.querySelector('#pp-treino-linhas'));
+}
+function vfHtmlLinhasTreinoPreProvaVF(t){
+  const fmt = n => Number(n || 0).toLocaleString('pt-BR');
+  const pct = (n, d) => (d ? Math.min(100, Math.round(n / d * 100)) : 0) + '%';
+  const linha = (rot, val, cls) => `<div class="bq-p-tipo"><span>${rot}</span><b${cls ? ` class="${cls}"` : ''}>${val}</b></div>`;
+  const pp = t.preProva, o = pp.origem || {}, c = pp.contagem;
+  const feitas = c ? c.feitas : Math.max(0, t.cota - t.faltam), total = c ? c.total : t.cota;
+  const linhas = [];
+  if(c) linhas.push(linha('Famílias cobertas', c.familias ? `${fmt(c.fams.size)} de ${fmt(c.familias)} (${pct(c.fams.size, c.familias)})` : '–'));
+  linhas.push(linha('Feitas', `${fmt(feitas)} de ${fmt(total)} (${pct(feitas, total)})`));
+  linhas.push(linha('Faltam', fmt(Math.max(0, total - feitas))));
+  const rTipo = vfRecorteTipoTreinoPreProvaVF(t);
+  if(rTipo) linhas.push(linha('Faltam de ' + escapeHtml(rTipo.nome), `${fmt(rTipo.faltam)} de ${fmt(rTipo.total)}`));
+  // acerto, tempo e respostas vêm do progresso do mapa (estudo separado não tem)
+  const cel = o.tipo === 'mapa' && !o.estudo && vfPPProgressoVF ? vfPPProgressoVF.porChave.get(vfChaveMarcaMapaPreProvaVF(o.bib, o.capitulo, o.filtro)) : null;
+  if(cel){
+    const f = cel.feitas || 0, a = cel.acertos || 0;
+    linhas.push(linha('Acerto', f ? `${fmt(a)} de ${fmt(f)} (${pct(a, f)})` : '–', f && a / f < 0.7 ? 'pp-acerto-baixo' : ''));
+    linhas.push(linha('Tempo total', f ? vfPPFmtTempoVF(cel.tempo_real_ms != null ? cel.tempo_real_ms : cel.tempo_ms) : '–'));
+    linhas.push(linha('Tempo por card', vfPPTempoPorCardVF(cel)));
+    linhas.push(linha('Respostas', fmt(cel.respostas)));
+  }
+  return linhas.join('');
+}
+function vfAtualizarPainelTreinoPreProvaVF(){
+  const t = vfTarefaFilaFlashAtivaVF;
+  if(!vfPainelTreinoAbertoVF() || !t || !t.preProva) return;
+  document.getElementById('pp-treino-linhas').innerHTML = vfHtmlLinhasTreinoPreProvaVF(t);
+}
+async function vfAbrirPainelTreinoPreProvaVF(modo){
+  const t = vfTarefaFilaFlashAtivaVF, ancora = document.getElementById('vf-chip-fila-flash');
+  if(!t || !t.preProva || !ancora) return;
+  vfPainelTreinoModoVF = modo;
+  bqMostrarPainel(`<div class="bq-p-cab">
+      <div style="min-width:0"><div class="bq-p-titulo">${escapeHtml(t.rotulo || 'Projeto 2 weeks')}</div></div>
+      <button type="button" class="bq-p-fechar" onclick="bqFecharPainel()" title="Fechar"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    </div>
+    <div id="pp-treino-linhas" style="margin-top:12px">${vfHtmlLinhasTreinoPreProvaVF(t)}</div>`, ancora);
+  // tempo e acerto: relê o progresso (no máximo a cada 15 s), depois das respostas em voo
+  if(Date.now() - vfPPUltimoProgVF <= 15000) return;
+  const ate = Date.now() + 4000;
+  while(escritasPendentesVF.size && Date.now() < ate) await new Promise(r => setTimeout(r, 120));
+  if(!vfPainelTreinoAbertoVF()) return;
+  try{ await vfPPCarregarProgressoVF(); }catch(e){ console.warn('Projeto 2 weeks (painel do treino):', e); }
+  vfAtualizarPainelTreinoPreProvaVF();
+}
+function vfTocarChipTreinoPreProvaVF(){
+  clearTimeout(vfPainelTreinoTimerVF); vfPainelTreinoTimerVF = null;
+  if(vfPainelTreinoAbertoVF()){
+    if(vfPainelTreinoModoVF === 'mouse') vfPainelTreinoModoVF = 'preso'; // já estava aberto pelo mouse: o clique prende
+    else bqFecharPainel();
+    return;
+  }
+  vfAbrirPainelTreinoPreProvaVF('preso');
+}
+// delegado: o cabeçalho é redesenhado a cada cartão, e um ouvinte no próprio chip se perderia
+document.addEventListener('pointerover', e => {
+  if(e.pointerType !== 'mouse' || !e.target || !e.target.closest) return;
+  const noChip = !!e.target.closest('.pq-chip-info');
+  const aberto = vfPainelTreinoAbertoVF();
+  if(!noChip && !aberto){ clearTimeout(vfPainelTreinoTimerVF); vfPainelTreinoTimerVF = null; return; }
+  if(noChip || e.target.closest('#bq-painel')){
+    clearTimeout(vfPainelTreinoTimerVF); vfPainelTreinoTimerVF = null;
+    // folha de baixo (tela menor que 1100 px) só abre com clique
+    if(noChip && !aberto && window.matchMedia('(min-width: 1100px)').matches) vfPainelTreinoTimerVF = setTimeout(() => { vfPainelTreinoTimerVF = null; vfAbrirPainelTreinoPreProvaVF('mouse'); }, 150);
+    return;
+  }
+  if(vfPainelTreinoModoVF === 'mouse' && !vfPainelTreinoTimerVF) vfPainelTreinoTimerVF = setTimeout(() => {
+    vfPainelTreinoTimerVF = null;
+    if(vfPainelTreinoModoVF === 'mouse' && vfPainelTreinoAbertoVF()) bqFecharPainel();
+  }, 250);
+});
 const vfPPMarcaVezVF = {};
 async function vfMarcarFuiMalMapaVF(i, marcar){
   const x = vfPreProvaMapaPubsVF[i];
