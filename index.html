@@ -1462,6 +1462,13 @@ html[data-tema="escuro"] #pq-teclado{--tk-fundo:rgba(44,44,46,0.86);--tk-tecla:#
 .pq-tk-rodape{display:flex;align-items:center;height:34px;padding:0 6px 2px}
 .pq-tk-icone{width:36px;height:30px;display:flex;align-items:center;justify-content:center;color:var(--tk-icone);cursor:pointer;border-radius:8px}
 .pq-tk-icone.pressionada{background:var(--tk-pilula)}
+/* (01/01/2027) microfone do teclado do app: ditado em qualquer campo (Flash, notas, mnemônico...) */
+.pq-tk-icone.vazio{visibility:hidden;pointer-events:none}
+#pq-teclado.ouvindo .pq-tk-icone[data-icone="mic"]{color:#fff;background:#B23A34}
+.pq-tk-fala{display:none;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:14px;color:var(--tk-icone);pointer-events:none}
+#pq-teclado.ouvindo .pq-tk-pontos,#pq-teclado.com-aviso .pq-tk-pontos{display:none}
+#pq-teclado.ouvindo .pq-tk-fala,#pq-teclado.com-aviso .pq-tk-fala{display:block}
+#pq-teclado.com-aviso .pq-tk-fala{color:#B23A34}
 .pq-tk-alca{flex:1;height:34px;display:flex;align-items:center;justify-content:center;cursor:grab;touch-action:none}
 .pq-tk-pontos{display:flex;align-items:center;justify-content:center;gap:5px;width:46px;height:24px} /* v319: só os três pontinhos, sem a pílula em volta */
 .pq-tk-pontos i{width:6px;height:6px;border-radius:50%;background:var(--tk-ponto)}
@@ -3626,7 +3633,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2026-12-30-469';
+const VERSAO_APP = '2027-01-01-470';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -34800,7 +34807,8 @@ async function buscarCadernoAdmin(){
     apagar: '<svg viewBox="0 0 24 24" width="23" height="23"><path d="M9 5.5h10.5A1.5 1.5 0 0 1 21 7v10a1.5 1.5 0 0 1-1.5 1.5H9L3.2 12z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m11.6 9.2 5.6 5.6m0-5.6-5.6 5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
     retorno: '<svg viewBox="0 0 24 24" width="21" height="21"><path d="M19 5.5v7a1.5 1.5 0 0 1-1.5 1.5H5.5m0 0 4-4m-4 4 4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     globo: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z"/></svg>',
-    esconder: '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3.5" width="18" height="11" rx="2"/><path d="M7 7.5h.01M10 7.5h.01M14 7.5h.01M17 7.5h.01M8 11h8"/><path d="m9 18 3 2.6 3-2.6"/></svg>'
+    esconder: '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3.5" width="18" height="11" rx="2"/><path d="M7 7.5h.01M10 7.5h.01M14 7.5h.01M17 7.5h.01M8 11h8"/><path d="m9 18 3 2.6 3-2.6"/></svg>',
+    mic: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg>'
   };
 
   // segurar a tecla mostra estas opções (igual ao da Apple)
@@ -34912,6 +34920,7 @@ async function buscarCadernoAdmin(){
     if(c.dataset.pqTecladoSistema === '1'){ esconder(); return; }
     prepararCampo(c);
     const trocouDeCampo = campoAtual !== c;
+    if(trocouDeCampo) pararDitado(true); // o ditado vale só para o campo em que foi ligado
     campoAtual = c;
     mostrar(trocouDeCampo);
   });
@@ -35055,7 +35064,9 @@ async function buscarCadernoAdmin(){
     teclado.id = 'pq-teclado';
     teclado.innerHTML = `<div class="pq-tk-linhas"></div>
       <div class="pq-tk-rodape">
-        <div class="pq-tk-alca" title="Arrastar"><span class="pq-tk-pontos"><i></i><i></i><i></i></span></div>
+        <div class="pq-tk-icone" data-icone="mic" title="Falar">${ICONES.mic}</div>
+        <div class="pq-tk-alca" title="Arrastar"><span class="pq-tk-pontos"><i></i><i></i><i></i></span><span class="pq-tk-fala"></span></div>
+        <div class="pq-tk-icone vazio"></div>
       </div>
       <div class="pq-tk-previa"></div>
       <div class="pq-tk-variantes"></div>`;
@@ -35144,6 +35155,7 @@ async function buscarCadernoAdmin(){
     }, 800);
   }
   function esconder(){
+    pararDitado(true);
     clearInterval(intervaloConferencia);
     intervaloConferencia = null;
     toques.forEach(t => limparToque(t));
@@ -35380,9 +35392,85 @@ async function buscarCadernoAdmin(){
     const icone = el && el.closest ? el.closest('#pq-teclado .pq-tk-icone') : null;
     if(icone) acionarIcone(icone);
   }
+  // ---------- ditado (01/01/2027): o mesmo do comentário do Quest (webkitSpeechRecognition, pt-BR) ----------
+  // O texto entra no cursor do campo com foco, pelo mesmo caminho das teclas (inserir): tudo o que o app
+  // escuta no 'input' continua igual. Enquanto fala, o texto provisório aparece no lugar dos três pontinhos.
+  // O Safari encerra o ditado sozinho depois de um silêncio: enquanto não tocar de novo no microfone, volta a ouvir
+  let ditado = null; // {rec, querOuvir, campo}
+  let timerAvisoDitado = null;
+  function falaEl(){ return teclado ? teclado.querySelector('.pq-tk-fala') : null; }
+  function avisoDitado(texto){
+    const el = falaEl();
+    if(!el || !teclado) return;
+    clearTimeout(timerAvisoDitado);
+    el.textContent = texto;
+    teclado.classList.add('com-aviso');
+    timerAvisoDitado = setTimeout(() => { teclado.classList.remove('com-aviso'); if(!ditado) el.textContent = ''; }, 4000);
+  }
+  function inserirDitado(pedaco){
+    const t = String(pedaco || '').trim();
+    if(!t || !campoAtual) return;
+    const antes = textoAntesDoCursor();
+    const inicioFrase = antes.length === 0 || /[.!?…]\s*$/.test(antes) || /\n\s*$/.test(antes);
+    let texto = inicioFrase && !semMaiusculaAutomatica(campoAtual) ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+    if(antes.length && !/\s$/.test(antes)) texto = ' ' + texto;
+    inserir(texto);
+  }
+  function iniciarReconhecimento(){
+    const d = ditado;
+    if(!d || !d.querOuvir) return;
+    const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const rec = new Rec();
+    rec.lang = 'pt-BR';
+    rec.continuous = true;
+    rec.interimResults = true;
+    d.rec = rec;
+    rec.onresult = (ev) => {
+      if(ditado !== d) return;
+      let provisorio = '';
+      for(let k = ev.resultIndex; k < ev.results.length; k++){
+        const r = ev.results[k];
+        const t = (r[0] && r[0].transcript) || '';
+        if(r.isFinal) inserirDitado(t);
+        else provisorio += t;
+      }
+      const el = falaEl();
+      if(el) el.textContent = provisorio.trim() || 'Ouvindo…';
+    };
+    rec.onerror = (ev) => {
+      if(ev.error === 'not-allowed' || ev.error === 'service-not-allowed'){
+        pararDitado(false);
+        avisoDitado('O iPad não liberou o microfone');
+      }
+    };
+    rec.onend = () => {
+      if(d.rec === rec) d.rec = null;
+      if(ditado === d && d.querOuvir) setTimeout(iniciarReconhecimento, 150);
+    };
+    try{ rec.start(); }catch(_){ pararDitado(false); avisoDitado('Não consegui ligar o ditado'); }
+  }
+  function alternarDitado(){
+    if(ditado){ pararDitado(false); return; }
+    if(!(window.SpeechRecognition || window.webkitSpeechRecognition)){ avisoDitado('Ditado não disponível aqui'); return; }
+    try{ if(typeof avalBalaoPararMic === 'function') avalBalaoPararMic(); }catch(_){} // um microfone por vez
+    ditado = {rec: null, querOuvir: true, campo: campoAtual};
+    teclado.classList.remove('com-aviso');
+    teclado.classList.add('ouvindo');
+    const el = falaEl(); if(el) el.textContent = 'Ouvindo…';
+    iniciarReconhecimento();
+  }
+  function pararDitado(abortar){
+    const d = ditado;
+    if(!d) return;
+    ditado = null;
+    d.querOuvir = false;
+    if(d.rec){ try{ abortar ? d.rec.abort() : d.rec.stop(); }catch(_){} }
+    if(teclado){ teclado.classList.remove('ouvindo'); if(!teclado.classList.contains('com-aviso')){ const el = falaEl(); if(el) el.textContent = ''; } }
+  }
   function acionarIcone(icone){
     const c = campoAtual;
     if(!c) return;
+    if(icone.dataset.icone === 'mic'){ alternarDitado(); return; }
     if(icone.dataset.icone === 'esconder'){
       c.blur();
       esconder();
