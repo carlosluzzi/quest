@@ -1465,6 +1465,12 @@ html[data-tema="escuro"] #pq-teclado{--tk-fundo:rgba(44,44,46,0.86);--tk-tecla:#
 /* (01/01/2027) microfone do teclado do app: ditado em qualquer campo (Flash, notas, mnemônico...) */
 .pq-tk-icone.vazio{visibility:hidden;pointer-events:none}
 #pq-teclado.ouvindo .pq-tk-icone[data-icone="mic"]{color:#fff;background:#B23A34}
+.pq-tk-traco{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;overflow:visible}
+.pq-tk-traco polyline{fill:none;stroke:#0A84FF;stroke-width:5;stroke-linecap:round;stroke-linejoin:round;opacity:.55}
+.pq-tk-sugestoes{display:none;align-items:center;justify-content:center;gap:6px;width:100%;min-width:0;overflow:hidden}
+#pq-teclado.com-sugestoes:not(.ouvindo):not(.com-aviso) .pq-tk-sugestoes{display:flex}
+#pq-teclado.com-sugestoes .pq-tk-pontos{display:none}
+.pq-tk-sug{flex-shrink:0;height:28px;padding:0 11px;display:flex;align-items:center;border-radius:8px;background:var(--tk-pilula);color:var(--tk-texto);font-size:16px;white-space:nowrap}
 .pq-tk-fala{display:none;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:14px;color:var(--tk-icone);pointer-events:none}
 #pq-teclado.ouvindo .pq-tk-pontos,#pq-teclado.com-aviso .pq-tk-pontos{display:none}
 #pq-teclado.ouvindo .pq-tk-fala,#pq-teclado.com-aviso .pq-tk-fala{display:block}
@@ -3633,7 +3639,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2027-01-01-470';
+const VERSAO_APP = '2027-01-01-471';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -35065,9 +35071,10 @@ async function buscarCadernoAdmin(){
     teclado.innerHTML = `<div class="pq-tk-linhas"></div>
       <div class="pq-tk-rodape">
         <div class="pq-tk-icone" data-icone="mic" title="Falar">${ICONES.mic}</div>
-        <div class="pq-tk-alca" title="Arrastar"><span class="pq-tk-pontos"><i></i><i></i><i></i></span><span class="pq-tk-fala"></span></div>
+        <div class="pq-tk-alca" title="Arrastar"><span class="pq-tk-pontos"><i></i><i></i><i></i></span><span class="pq-tk-fala"></span><span class="pq-tk-sugestoes"></span></div>
         <div class="pq-tk-icone vazio"></div>
       </div>
+      <svg class="pq-tk-traco"><polyline points=""/></svg>
       <div class="pq-tk-previa"></div>
       <div class="pq-tk-variantes"></div>`;
     document.body.appendChild(teclado);
@@ -35145,6 +35152,8 @@ async function buscarCadernoAdmin(){
       desenhar();
     }
     teclado.classList.add('aberto');
+    arrCarregar();
+    if(trocouDeCampo) arrEsquecer();
     posicionar();
     avaliarMaiusculaAutomatica();
     clearInterval(intervaloConferencia);
@@ -35156,6 +35165,7 @@ async function buscarCadernoAdmin(){
   }
   function esconder(){
     pararDitado(true);
+    arrLimparTraco(); arrEsquecer();
     clearInterval(intervaloConferencia);
     intervaloConferencia = null;
     toques.forEach(t => limparToque(t));
@@ -35164,6 +35174,198 @@ async function buscarCadernoAdmin(){
     if(previaEl) previaEl.style.display = 'none';
     if(variantesEl) variantesEl.style.display = 'none';
     campoAtual = null;
+  }
+
+  // ---------- escrever arrastando (01/01/2027) ----------
+  // Compara o caminho da caneta com o caminho ideal de cada palavra (linha entre os centros das letras),
+  // em duas etapas: uma peneira rápida e, nas melhores, o quanto o traço passa perto de CADA letra, na ordem.
+  // O desempate é pela frequência da palavra (português comum + as questões do banco). Medidas em larguras de tecla
+  const ARR_N = 32;
+  function arrBase(p){ return p.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  function arrMontarIndice(texto){
+    const indice = new Map();
+    String(texto).split('\n').forEach(linha => {
+      const partes = linha.split(' ');
+      const peso = Number(partes[0]) / 5; // -ln(frequência)
+      if(!isFinite(peso)) return;
+      for(let i = 1; i < partes.length; i++){
+        const letras = arrBase(partes[i]).replace(/(.)\1+/g, '$1');
+        if(letras.length < 2 || /[^a-z]/.test(letras)) continue;
+        const chave = letras[0] + letras[letras.length - 1];
+        if(!indice.has(chave)) indice.set(chave, []);
+        indice.get(chave).push({p: partes[i], l: letras, peso});
+      }
+    });
+    return indice;
+  }
+  function arrReamostrar(pts, n){
+    const acum = [0];
+    for(let i = 1; i < pts.length; i++) acum.push(acum[i-1] + Math.hypot(pts[i][0] - pts[i-1][0], pts[i][1] - pts[i-1][1]));
+    const total = acum[acum.length - 1], saida = [];
+    let k = 1;
+    for(let i = 0; i < n; i++){
+      const alvo = total * i / (n - 1);
+      while(k < pts.length - 1 && acum[k] < alvo) k++;
+      const trecho = acum[k] - acum[k-1];
+      const f = trecho > 0 ? Math.min(1, Math.max(0, (alvo - acum[k-1]) / trecho)) : 0;
+      saida.push([pts[k-1][0] + (pts[k][0] - pts[k-1][0]) * f, pts[k-1][1] + (pts[k][1] - pts[k-1][1]) * f]);
+    }
+    return {pts: saida, total};
+  }
+  // custo de o traço passar por todas as letras, na ordem (programação dinâmica)
+  function arrCustoLetras(tr, letras, centros){
+    const n = tr.length, m = letras.length;
+    let ant = new Float64Array(n).fill(Infinity);
+    const d2 = (i, c) => { const dx = tr[i][0] - c[0], dy = tr[i][1] - c[1]; return dx * dx + dy * dy; };
+    ant[0] = d2(0, centros[letras[0]]);
+    for(let j = 1; j < m; j++){
+      const c = centros[letras[j]], novo = new Float64Array(n).fill(Infinity);
+      let melhor = Infinity;
+      for(let i = 1; i < n; i++){
+        if(ant[i-1] < melhor) melhor = ant[i-1];
+        if(j === m - 1 && i < n - 1) continue; // a última letra é o fim do traço
+        novo[i] = melhor + d2(i, c);
+      }
+      ant = novo;
+    }
+    return ant[n-1];
+  }
+  // pontos e centros já em larguras de tecla; extras = palavras que o usuário já escolheu {palavra: vezes}
+  function arrReconhecer(pontos, centros, indice, extras, quantas){
+    const traco = arrReamostrar(pontos, ARR_N), fino = arrReamostrar(pontos, 64).pts;
+    const ini = traco.pts[0], fim = traco.pts[ARR_N - 1];
+    const perto = (pt, raio) => Object.keys(centros).filter(l => Math.hypot(centros[l][0] - pt[0], centros[l][1] - pt[1]) <= raio);
+    const inicios = perto(ini, 1.45), fins = perto(fim, 1.6);
+    const cands = [], tx = traco.pts.map(q => q[0]), ty = traco.pts.map(q => q[1]);
+    for(const a of inicios) for(const b of fins){
+      const grupo = indice.get(a + b);
+      if(!grupo) continue;
+      for(const w of grupo){
+        if(w.t === undefined){ // comprimento ideal: calculado uma vez por palavra (o teclado tem largura fixa)
+          w.t = 0;
+          for(let i = 1; i < w.l.length; i++){ const u = centros[w.l[i-1]], v = centros[w.l[i]]; w.t += Math.hypot(u[0] - v[0], u[1] - v[1]); }
+        }
+        if(w.t > traco.total * 1.6 + 1.2 || traco.total > w.t * 1.5 + 1.2) continue;
+        if(!w.i){
+          const ideal = arrReamostrar(Array.from(w.l, c => centros[c]), ARR_N).pts;
+          w.i = new Float32Array(ARR_N * 2);
+          ideal.forEach((q, i) => { w.i[2*i] = q[0]; w.i[2*i+1] = q[1]; });
+        }
+        let soma = 0;
+        for(let i = 0; i < ARR_N; i++){ const dx = w.i[2*i] - tx[i], dy = w.i[2*i+1] - ty[i]; soma += Math.sqrt(dx * dx + dy * dy); }
+        const peso = w.peso - (extras && extras[w.p] ? 2 + Math.log(extras[w.p]) : 0);
+        cands.push({w, peso, media: soma / ARR_N, dif: Math.abs(w.t - traco.total)});
+      }
+    }
+    cands.forEach(c => { c.nota = c.media * 14 + c.peso; });
+    cands.sort((x, y) => x.nota - y.nota);
+    const finais = cands.slice(0, 80);
+    finais.forEach(c => { c.nota += arrCustoLetras(fino, c.w.l, centros) * 1.5 + c.dif * 0.3; });
+    finais.sort((x, y) => x.nota - y.nota);
+    return finais.slice(0, quantas || 4).map(c => c.w.p);
+  }
+  const ARR_ARQUIVO = '/assets/palavras-teclado-v1.txt';
+  const CHAVE_PALAVRAS = 'pq-teclado-palavras';
+  let arrIndice = null, arrCarregando = false;
+  let arrUltima = null; // {palavra, opcoes}: a última palavra arrastada, enquanto o cursor ainda está logo depois dela
+  let arrEscolhidas = {};
+  try{ arrEscolhidas = JSON.parse(lerLocal(CHAVE_PALAVRAS) || '{}') || {}; }catch(_){ arrEscolhidas = {}; }
+  // a lista só baixa quando o teclado abre pela primeira vez; se falhar, tenta na próxima abertura
+  async function arrCarregar(){
+    if(arrIndice || arrCarregando) return;
+    arrCarregando = true;
+    try{
+      const r = await pqFetchComPrazo(ARR_ARQUIVO, undefined, 60000);
+      if(r.ok) arrIndice = arrMontarIndice(await r.text());
+    }catch(_){}
+    finally{ arrCarregando = false; }
+  }
+  function arrPermitido(){
+    if(modo !== 'letras' || !arrIndice || !campoAtual) return false;
+    return !['email','url','password','number','tel'].includes((campoAtual.getAttribute('type') || '').toLowerCase());
+  }
+  function arrCentros(){
+    const centros = {}, teclas = [...linhasEl.querySelectorAll('.pq-tk-tecla[data-ch]')];
+    const q = teclas.find(t => t.dataset.ch === 'q').getBoundingClientRect(), w = teclas.find(t => t.dataset.ch === 'w').getBoundingClientRect();
+    const passo = w.left - q.left;
+    teclas.forEach(t => { const r = t.getBoundingClientRect(); centros[t.dataset.ch] = [(r.left + r.width / 2) / passo, (r.top + r.height / 2) / passo]; });
+    // origem no Q: as medidas guardadas por palavra não mudam se o teclado for movido
+    const ox = centros.q[0], oy = centros.q[1];
+    Object.values(centros).forEach(c => { c[0] -= ox; c[1] -= oy; });
+    return {centros, passo, ox, oy};
+  }
+  function arrLimparTraco(){ const l = teclado && teclado.querySelector('.pq-tk-traco polyline'); if(l) l.setAttribute('points', ''); }
+  function arrEsquecer(){
+    arrUltima = null;
+    if(teclado) teclado.classList.remove('com-sugestoes');
+  }
+  // acompanha o movimento; devolve true quando o toque já virou "arrastar palavra"
+  function arrMover(estado, e){
+    if(!estado.caminho) return false;
+    const eventos = (e.getCoalescedEvents && e.getCoalescedEvents()) || [];
+    (eventos.length ? eventos : [e]).forEach(ev => {
+      const u = estado.caminho[estado.caminho.length - 1], d = Math.hypot(ev.clientX - u[0], ev.clientY - u[1]);
+      if(d < 2) return;
+      estado.comprimento += d;
+      estado.caminho.push([ev.clientX, ev.clientY]);
+    });
+    if(!estado.arrastando){
+      // dedo: até a tecla vizinha continua sendo correção, como antes. Caneta: a vizinha já conta (de, se, as)
+      if(estado.variantes || estado.comprimento < estado.larguraTecla * (e.pointerType === 'pen' ? 0.9 : 1.7)) return false;
+      estado.arrastando = true;
+      clearTimeout(estado.timerLongo);
+      previaEl.style.display = 'none';
+      if(estado.tecla) estado.tecla.classList.remove('pressionada');
+    }
+    const rt = teclado.getBoundingClientRect();
+    teclado.querySelector('.pq-tk-traco polyline').setAttribute('points', estado.caminho.map(q => (q[0] - rt.left).toFixed(1) + ',' + (q[1] - rt.top).toFixed(1)).join(' '));
+    return true;
+  }
+  function arrCaixa(palavra, caixa){
+    return caixa === 'trava' ? palavra.toUpperCase() : (caixa === 'on' ? palavra.charAt(0).toUpperCase() + palavra.slice(1) : palavra);
+  }
+  function arrFinalizar(estado){
+    const g = arrCentros();
+    const pontos = estado.caminho.map(q => [q[0] / g.passo - g.ox, q[1] / g.passo - g.oy]);
+    const achadas = arrReconhecer(pontos, g.centros, arrIndice, arrEscolhidas, 4);
+    if(!achadas.length || !garantirFoco()) return;
+    const antes = textoAntesDoCursor();
+    let caixa = shift;
+    if(caixa === 'off' && /[.!?…]$/.test(antes) && !semMaiusculaAutomatica(campoAtual)) caixa = 'on';
+    const opcoes = achadas.map(w => arrCaixa(w, caixa));
+    inserir((antes.length && !/[\s(\[{"'“‘\/\-–—]$/.test(antes) ? ' ' : '') + opcoes[0]);
+    if(shift === 'on'){ shift = 'off'; desenhar(); }
+    arrUltima = {palavra: opcoes[0], opcoes};
+    arrMostrarSugestoes();
+  }
+  function arrMostrarSugestoes(){
+    const el = teclado.querySelector('.pq-tk-sugestoes');
+    const outras = arrUltima.opcoes.filter(w => w !== arrUltima.palavra).slice(0, 3);
+    if(!outras.length){ teclado.classList.remove('com-sugestoes'); return; }
+    el.innerHTML = outras.map(w => `<span class="pq-tk-sug" data-palavra="${escaparHtml(w)}">${escaparHtml(w)}</span>`).join('');
+    teclado.classList.add('com-sugestoes');
+    while(el.children.length > 1 && el.scrollWidth > el.clientWidth) el.lastElementChild.remove(); // só as que cabem inteiras
+  }
+  // seleciona a palavra arrastada (se o cursor ainda está logo depois dela): o próximo inserir/apagar age nela inteira
+  function arrSelecionarUltima(){
+    const c = campoAtual, w = arrUltima && arrUltima.palavra;
+    if(!w || !garantirFoco() || !textoAntesDoCursor().endsWith(w)) return false;
+    if(ehCampoNativo(c)){
+      try{ const fim = c.selectionStart; if(fim !== c.selectionEnd) return false; c.setSelectionRange(fim - w.length, fim); return true; }catch(_){ return false; }
+    }
+    const sel = window.getSelection();
+    if(!sel || !sel.modify || !sel.isCollapsed) return false;
+    for(let i = 0; i < w.length; i++) sel.modify('extend', 'backward', 'character');
+    return true;
+  }
+  function arrTrocar(nova){
+    if(!arrSelecionarUltima()){ arrEsquecer(); return; }
+    inserir(nova);
+    const min = nova.toLowerCase();
+    arrEscolhidas[min] = Math.min(20, (arrEscolhidas[min] || 0) + 1); // da próxima vez ela sobe na lista
+    gravarLocal(CHAVE_PALAVRAS, JSON.stringify(arrEscolhidas));
+    arrUltima.palavra = nova;
+    arrMostrarSugestoes();
   }
 
   // ---------- toques ----------
@@ -35236,6 +35438,7 @@ async function buscarCadernoAdmin(){
     if(alca){
       const r = teclado.getBoundingClientRect();
       estado.arrasto = {dx: e.clientX - r.left, dy: e.clientY - r.top};
+      estado.sugestao = alvo.closest('.pq-tk-sug');
       toques.set(e.pointerId, estado);
       return;
     }
@@ -35250,7 +35453,10 @@ async function buscarCadernoAdmin(){
     tecla.classList.add('pressionada');
     toques.set(e.pointerId, estado);
     const acao = tecla.dataset.acao;
-    if(tecla.dataset.ch){ mostrarPrevia(tecla); iniciarTimerTecla(estado); return; }
+    if(tecla.dataset.ch){
+      if(arrPermitido()){ estado.caminho = [[e.clientX, e.clientY]]; estado.comprimento = 0; estado.larguraTecla = tecla.offsetWidth + 5; }
+      mostrarPrevia(tecla); iniciarTimerTecla(estado); return;
+    }
     if(acao === 'shift'){
       const agora = Date.now();
       if(shift === 'trava') shift = 'off';
@@ -35262,6 +35468,8 @@ async function buscarCadernoAdmin(){
       return;
     }
     if(acao === 'apagar'){
+      arrSelecionarUltima(); // logo depois de arrastar: apaga a palavra inteira
+      arrEsquecer();
       apagar();
       estado.timerRepetir = setTimeout(() => {
         let vezes = 0;
@@ -35287,6 +35495,7 @@ async function buscarCadernoAdmin(){
     e.preventDefault();
     estado.ultimoX = e.clientX;
     if(estado.arrasto){
+      if(estado.sugestao){ if(Math.hypot(e.clientX - estado.x0, e.clientY - estado.y0) < 8) return; estado.sugestao = null; }
       posicionar(e.clientX - estado.arrasto.dx, e.clientY - estado.arrasto.dy);
       return;
     }
@@ -35306,6 +35515,7 @@ async function buscarCadernoAdmin(){
       }
       return;
     }
+    if(arrMover(estado, e)) return;
     // escorregar o dedo pra outra letra troca a tecla (igual ao da Apple)
     if(estado.tecla && estado.tecla.dataset.ch){
       const outra = teclaNoPonto(e.clientX, e.clientY);
@@ -35319,6 +35529,9 @@ async function buscarCadernoAdmin(){
     }
   }
   function digitarCaractere(ch){
+    // letra, número ou parêntese logo depois de uma palavra arrastada começa outra palavra
+    if(arrUltima && /[\p{L}\p{N}(]/u.test(ch) && textoAntesDoCursor().endsWith(arrUltima.palavra)) inserir(' ');
+    arrEsquecer();
     inserir(ch);
     if(shift === 'on'){ shift = 'off'; desenhar(); }
     if(modo === 'letras') avaliarMaiusculaAutomatica();
@@ -35330,6 +35543,8 @@ async function buscarCadernoAdmin(){
     toques.delete(e.pointerId);
     limparToque(estado);
     previaEl.style.display = 'none';
+    if(estado.sugestao){ arrTrocar(estado.sugestao.dataset.palavra); return; }
+    if(estado.arrastando){ arrLimparTraco(); arrFinalizar(estado); return; }
     if(estado.arrasto){
       const r = teclado.getBoundingClientRect();
       gravarLocal(CHAVE_POSICAO, JSON.stringify({x: r.left, y: r.top}));
@@ -35351,6 +35566,7 @@ async function buscarCadernoAdmin(){
     if(tecla.dataset.ch){ digitarCaractere(rotuloDoCaractere(tecla.dataset.ch)); return; }
     const acao = tecla.dataset.acao;
     if(acao === 'espaco'){
+      arrEsquecer();
       if(estado.trackpad) return;
       const agora = Date.now();
       const antes = textoAntesDoCursor();
@@ -35367,7 +35583,7 @@ async function buscarCadernoAdmin(){
       avaliarMaiusculaAutomatica();
       return;
     }
-    if(acao === 'retorno'){ retorno(); avaliarMaiusculaAutomatica(); return; }
+    if(acao === 'retorno'){ arrEsquecer(); retorno(); avaliarMaiusculaAutomatica(); return; }
     if(acao === 'modo'){
       modo = tecla.dataset.modo;
       shift = 'off';
@@ -35382,6 +35598,7 @@ async function buscarCadernoAdmin(){
     if(!estado) return;
     toques.delete(e.pointerId);
     limparToque(estado);
+    if(estado.arrastando) arrLimparTraco();
     previaEl.style.display = 'none';
     variantesEl.style.display = 'none';
   }
@@ -35450,6 +35667,7 @@ async function buscarCadernoAdmin(){
     try{ rec.start(); }catch(_){ pararDitado(false); avisoDitado('Não consegui ligar o ditado'); }
   }
   function alternarDitado(){
+    arrEsquecer();
     if(ditado){ pararDitado(false); return; }
     if(!(window.SpeechRecognition || window.webkitSpeechRecognition)){ avisoDitado('Ditado não disponível aqui'); return; }
     try{ if(typeof avalBalaoPararMic === 'function') avalBalaoPararMic(); }catch(_){} // um microfone por vez
