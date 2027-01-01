@@ -3645,7 +3645,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2027-01-01-477';
+const VERSAO_APP = '2027-01-01-478';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -19173,13 +19173,13 @@ function vfMudarLinguaVF(questaoId, pt){
   try{ if(pt && vfSessaoAtivaVF) localStorage.setItem(VF_LINGUA_CHAVE, vfPtSessaoVF); else localStorage.removeItem(VF_LINGUA_CHAVE); }catch(e){}
   renderizarItemVF();
 }
-// botão da barra de baixo (opção D, escolhida pelo Carlos): mostra a língua PARA a qual muda. Vale também antes de responder
+// botão da barra de baixo (opção D, escolhida pelo Carlos): mostra a língua que está NA TELA; o toque troca. Vale também antes de responder
 function vfHtmlBotaoLinguaVF(item){
   if(!vfTraducaoDoItemVF(item)) return '';
   const emPt = vfSessaoEmPtVF();
-  return `<button class="banco-acao-btn vf-btn-lingua" onclick="vfMudarLinguaVF('${item.id}', ${!emPt})" title="${emPt ? 'Ver em inglês' : 'Ver em português'}">
+  return `<button class="banco-acao-btn vf-btn-lingua" onclick="vfMudarLinguaVF('${item.id}', ${!emPt})" title="${emPt ? 'Em português. Toque para ver em inglês' : 'Em inglês. Toque para ver em português'}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h8"/><path d="M8 3v2c0 4.4-2 8-5 8"/><path d="M5 9c0 2.1 3 4 6.5 4"/><path d="M12 21l4.5-10L21 21"/><path d="M19.6 18h-6.2"/></svg>
-        <span class="pq-so-largo">${emPt ? 'English' : 'Português'}</span><span class="vf-lingua-curta">${emPt ? 'EN' : 'PT'}</span>
+        <span class="pq-so-largo">${emPt ? 'Português' : 'English'}</span><span class="vf-lingua-curta">${emPt ? 'PT' : 'EN'}</span>
       </button>`;
 }
 // segurar para editar edita o que está na tela: em PT, grava na tradução e o inglês não muda. Quem edita o PT
