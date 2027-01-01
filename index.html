@@ -3644,7 +3644,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2027-01-01-474';
+const VERSAO_APP = '2027-01-01-475';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -19146,10 +19146,23 @@ function vfChaveLinguaVF(){ return vfSessaoAtivaVF ? String(vfSessaoAtivaVF.inic
 function vfSessaoEmPtVF(){ return vfPtSessaoVF === vfChaveLinguaVF(); }
 var vfPtNaTelaVF = false;     // o que está DESENHADO agora está em português
 var vfGrifosOutraLinguaVF = []; // grifos deste cartão na língua que não está na tela
-// null quando não há tradução ou quando o inglês mudou depois dela (fica sem botão até revisar)
-function vfTraducaoDoItemVF(item){
-  const tr = item && vfTraducaoVF.get(item.id);
-  return tr && vfSoPalavrasVF(tr.texto_base) === vfSoPalavrasVF(item.texto) && vfSoPalavrasVF(tr.correcao_base) === vfSoPalavrasVF(item.correcao) ? tr : null;
+function vfTraducaoDoItemVF(item){ return (item && vfTraducaoVF.get(item.id)) || null; }
+// o inglês mudou de palavras depois da tradução (ou o aparelho ainda tem a tradução antiga na memória).
+// O botão NUNCA some por isso: busca a tradução atual uma vez e, se ela também for antiga, o PT avisa
+function vfTraducaoVelhaVF(item, tr){
+  return vfSoPalavrasVF(tr.texto_base) !== vfSoPalavrasVF(item.texto) || vfSoPalavrasVF(tr.correcao_base) !== vfSoPalavrasVF(item.correcao);
+}
+var vfTraducaoConferidaVF = new Map(); // id -> inglês para o qual a tradução já foi buscada de novo
+async function vfAtualizarTraducaoVF(item){
+  const ingles = item.texto + '|' + (item.correcao || '');
+  if(vfTraducaoConferidaVF.get(item.id) === ingles) return;
+  vfTraducaoConferidaVF.set(item.id, ingles);
+  const {data, error} = await pqLer(() => sb.from('questoes_vf_traducao').select('texto, correcao, texto_base, correcao_base').eq('questao_vf_id', item.id).maybeSingle());
+  if(error){ vfTraducaoConferidaVF.delete(item.id); return; }
+  if(!data) return;
+  vfTraducaoVF.set(item.id, data);
+  // redesenha só se for este o cartão na tela, em PT, e ninguém estiver editando
+  if(vfPtNaTelaVF && vfIdRenderizadoVF === item.id && estadoVF?.historico[estadoVF.posicao]?.item === item && !document.querySelector('#vf-conteudo [data-editando="1"]')) renderizarItemVF();
 }
 // só letras e números: mexer em negrito, pontuação, espaço ou maiúscula não invalida a tradução
 function vfSoPalavrasVF(t){ return String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); }
@@ -19198,6 +19211,8 @@ function renderizarItemVF(){
   const jaRespondida = entrada.resposta !== null;
   if(vfInglesSoNesteVF !== item.id) vfInglesSoNesteVF = null;
   const traducaoVF = (vfSessaoEmPtVF() && !vfInglesSoNesteVF) ? vfTraducaoDoItemVF(item) : null;
+  const traducaoVelhaVF = !!vfTraducaoDoItemVF(item) && vfTraducaoVelhaVF(item, vfTraducaoDoItemVF(item));
+  if(traducaoVelhaVF) vfAtualizarTraducaoVF(item);
   const textoTelaVF = traducaoVF ? traducaoVF.texto : item.texto;
   const correcaoTelaVF = traducaoVF ? traducaoVF.correcao : item.correcao;
   vfPreBuscarIrmasVF(item.id); // em segundo plano - deixa o pop-up de excluir pronto pra abrir sem espera
@@ -19342,6 +19357,7 @@ function renderizarItemVF(){
         vfContextoRenderizacaoSvgVF = null;
         return html;
       })()}</div>
+      ${traducaoVF && traducaoVelhaVF ? '<div style="margin-top:8px;color:#999;font-size:var(--fs-c)">O inglês foi editado depois desta tradução.</div>' : ''}
       ${blocoResultado}
     </div>
     ${cardNotaHtml}
