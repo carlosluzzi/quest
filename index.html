@@ -3644,7 +3644,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2027-01-01-475';
+const VERSAO_APP = '2027-01-01-476';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -19141,7 +19141,6 @@ var vfTraducaoVF = new Map(); // questao_vf_id -> {texto, correcao, texto_base, 
 const VF_LINGUA_CHAVE = 'pq_flash_pt_sessao'; // início da sessão em que o PT foi escolhido: noutra sessão não vale
 var vfPtSessaoVF = null;
 try{ vfPtSessaoVF = localStorage.getItem(VF_LINGUA_CHAVE); }catch(e){}
-var vfInglesSoNesteVF = null; // id do cartão que voltou ao inglês só para ser editado
 function vfChaveLinguaVF(){ return vfSessaoAtivaVF ? String(vfSessaoAtivaVF.iniciadoEm) : 'sem-sessao'; }
 function vfSessaoEmPtVF(){ return vfPtSessaoVF === vfChaveLinguaVF(); }
 var vfPtNaTelaVF = false;     // o que está DESENHADO agora está em português
@@ -19169,7 +19168,6 @@ function vfSoPalavrasVF(t){ return String(t || '').toLowerCase().replace(/[^\p{L
 function vfMudarLinguaVF(questaoId, pt){
   const entrada = estadoVF && estadoVF.historico[estadoVF.posicao];
   if(!entrada || entrada.item.id !== questaoId || vfPtNaTelaVF === pt) return;
-  vfInglesSoNesteVF = null;
   vfPtSessaoVF = pt ? vfChaveLinguaVF() : null;
   try{ if(pt && vfSessaoAtivaVF) localStorage.setItem(VF_LINGUA_CHAVE, vfPtSessaoVF); else localStorage.removeItem(VF_LINGUA_CHAVE); }catch(e){}
   renderizarItemVF();
@@ -19178,8 +19176,16 @@ function vfHtmlBotaoLinguaVF(item, emPt){
   if(!vfTraducaoDoItemVF(item)) return '';
   return `<div class="vf-lingua" role="group" aria-label="Língua da afirmação"><button type="button" class="${emPt ? '' : 'ativo'}" aria-pressed="${!emPt}" onclick="vfMudarLinguaVF('${item.id}', false)">EN</button><button type="button" class="${emPt ? 'ativo' : ''}" aria-pressed="${emPt}" onclick="vfMudarLinguaVF('${item.id}', true)">PT</button></div>`;
 }
-// segurar para editar em português volta para o inglês: o que se edita é o cartão original
-function vfVoltarInglesParaEditarVF(){ if(vfPtNaTelaVF){ vfInglesSoNesteVF = estadoVF.historico[estadoVF.posicao].item.id; renderizarItemVF(); } }
+// segurar para editar edita o que está na tela: em PT, grava na tradução e o inglês não muda. Quem edita o PT
+// acabou de conferi-lo com o inglês de agora, então ele deixa de contar como tradução antiga
+function vfTraducaoNaTelaVF(item){ return vfPtNaTelaVF ? vfTraducaoDoItemVF(item) : null; }
+async function vfGravarEdicaoPtVF(item, campo, textoNovo){
+  const mudanca = {[campo]: textoNovo, texto_base: item.texto, correcao_base: item.correcao || null, atualizado_em: new Date().toISOString()};
+  vfTraducaoVF.set(item.id, {...vfTraducaoVF.get(item.id), ...mudanca});
+  const cache = vfConteudoCompletoCache.get(item.id);
+  if(cache) vfConteudoCompletoCache.set(item.id, {...cache, questoes_vf_traducao: vfTraducaoVF.get(item.id)});
+  await vfSalvarComRetryVF(() => sb.from('questoes_vf_traducao').update(mudanca).eq('questao_vf_id', item.id), 'a edição em português', textoNovo);
+}
 function renderizarItemVF(){
   const el = document.getElementById('vf-conteudo');
   if(!estadoVF || estadoVF.posicao < 0) return;
@@ -19209,8 +19215,8 @@ function renderizarItemVF(){
     return;
   }
   const jaRespondida = entrada.resposta !== null;
-  if(vfInglesSoNesteVF !== item.id) vfInglesSoNesteVF = null;
-  const traducaoVF = (vfSessaoEmPtVF() && !vfInglesSoNesteVF) ? vfTraducaoDoItemVF(item) : null;
+  vfForcarSalvamentoEdicaoPendenteVF(); // antes de ler os textos: a edição aberta grava e já entra neste desenho
+  const traducaoVF = vfSessaoEmPtVF() ? vfTraducaoDoItemVF(item) : null;
   const traducaoVelhaVF = !!vfTraducaoDoItemVF(item) && vfTraducaoVelhaVF(item, vfTraducaoDoItemVF(item));
   if(traducaoVelhaVF) vfAtualizarTraducaoVF(item);
   const textoTelaVF = traducaoVF ? traducaoVF.texto : item.texto;
@@ -19511,7 +19517,6 @@ function vfSoltarPressionarEnunciado(evento){
 
 function vfIniciarEdicaoEnunciadoVF(){
   if(!estadoVF || estadoVF.posicao < 0) return;
-  vfVoltarInglesParaEditarVF();
   const entrada = estadoVF.historico[estadoVF.posicao];
   if(!entrada) return;
   const item = entrada.item;
@@ -19519,7 +19524,8 @@ function vfIniciarEdicaoEnunciadoVF(){
   if(!div || div.dataset.editando === '1') return; // já editando, não abre de novo
   div.dataset.editando = '1';
   pausarTimerVF();
-  const textoOriginal = item.texto;
+  const trPt = vfTraducaoNaTelaVF(item);
+  const textoOriginal = trPt ? trPt.texto : item.texto;
   // padding:6px + margin:-6px se cancelam pra letra ficar exatamente onde
   // estava (não é padding:0 mais) - mas o quadro/contorno em volta fica
   // maior, com respiro de verdade entre a borda e o texto
@@ -19529,7 +19535,7 @@ function vfIniciarEdicaoEnunciadoVF(){
   textarea.addEventListener('input', () => vfAutoAlturaTextareaVF(textarea));
   textarea.focus();
   textarea.setSelectionRange(textarea.value.length, textarea.value.length);
-  textarea.addEventListener('blur', () => vfSalvarEdicaoEnunciadoVF(item.id, textoOriginal));
+  textarea.addEventListener('blur', () => vfSalvarEdicaoEnunciadoVF(item.id, textoOriginal, trPt ? item : null));
 }
 
 // altura acompanha as linhas reais do texto - uma frase de 2 linhas abre
@@ -19567,7 +19573,7 @@ async function vfSalvarComRetryVF(operacaoAsync, descricaoErro, textoParaMostrar
   return false;
 }
 
-async function vfSalvarEdicaoEnunciadoVF(questaoId, textoOriginal){
+async function vfSalvarEdicaoEnunciadoVF(questaoId, textoOriginal, itemPt){
   const textarea = document.getElementById('vf-textarea-enunciado');
   const div = document.getElementById('vf-enunciado-atual');
   if(!textarea || !div) return;
@@ -19584,6 +19590,7 @@ async function vfSalvarEdicaoEnunciadoVF(questaoId, textoOriginal){
     retomarTimerVF();
     return;
   }
+  if(itemPt){ div.innerHTML = formatarTextoItemVF(textoNovo); retomarTimerVF(); await vfGravarEdicaoPtVF(itemPt, 'texto', textoNovo); return; }
   // atualiza local imediatamente (sensação instantânea), salva no banco
   // em seguida
   const entrada = estadoVF.historico[estadoVF.posicao];
@@ -20957,24 +20964,24 @@ function vfSoltarPressionarCorrecao(evento){
 
 function vfIniciarEdicaoCorrecaoVF(){
   if(!estadoVF || estadoVF.posicao < 0) return;
-  vfVoltarInglesParaEditarVF();
   const entrada = estadoVF.historico[estadoVF.posicao];
   if(!entrada) return;
   const item = entrada.item;
   const div = document.getElementById('vf-correcao-atual');
   if(!div || div.dataset.editando === '1') return;
   div.dataset.editando = '1';
-  const textoOriginal = item.correcao || item.texto;
+  const trPt = vfTraducaoNaTelaVF(item);
+  const textoOriginal = trPt ? (trPt.correcao || trPt.texto) : (item.correcao || item.texto);
   div.innerHTML = `<textarea id="vf-textarea-correcao" style="width:100%;border:none;outline:none;box-shadow:0 0 0 1.5px #B23A34;border-radius:6px;padding:6px;margin:-6px;font-family:inherit;font-size:inherit;line-height:inherit;color:#111;resize:none;overflow:hidden;box-sizing:border-box;background:transparent;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default">${escapeHtml(textoOriginal)}</textarea>`;
   const textarea = document.getElementById('vf-textarea-correcao');
   vfAutoAlturaTextareaVF(textarea);
   textarea.addEventListener('input', () => vfAutoAlturaTextareaVF(textarea));
   textarea.focus();
   textarea.setSelectionRange(textarea.value.length, textarea.value.length);
-  textarea.addEventListener('blur', () => vfSalvarEdicaoCorrecaoVF(item.id, textoOriginal));
+  textarea.addEventListener('blur', () => vfSalvarEdicaoCorrecaoVF(item.id, textoOriginal, trPt ? item : null));
 }
 
-async function vfSalvarEdicaoCorrecaoVF(questaoId, textoOriginal){
+async function vfSalvarEdicaoCorrecaoVF(questaoId, textoOriginal, itemPt){
   const textarea = document.getElementById('vf-textarea-correcao');
   const div = document.getElementById('vf-correcao-atual');
   if(!textarea || !div) return;
@@ -20986,6 +20993,7 @@ async function vfSalvarEdicaoCorrecaoVF(questaoId, textoOriginal){
     div.innerHTML = formatarTextoItemVF(textoOriginal);
     return;
   }
+  if(itemPt){ div.innerHTML = formatarTextoItemVF(textoNovo); await vfGravarEdicaoPtVF(itemPt, 'correcao', textoNovo); return; }
   const entrada = estadoVF.historico[estadoVF.posicao];
   if(entrada && entrada.item && entrada.item.id === questaoId) entrada.item.correcao = textoNovo;
   div.innerHTML = formatarTextoItemVF(textoNovo);
