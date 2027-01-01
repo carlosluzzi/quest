@@ -3644,7 +3644,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2027-01-01-472';
+const VERSAO_APP = '2027-01-01-473';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -19143,8 +19143,10 @@ var vfGrifosOutraLinguaVF = []; // grifos deste cartão na língua que não est�
 // null quando não há tradução ou quando o inglês mudou depois dela (fica sem botão até revisar)
 function vfTraducaoDoItemVF(item){
   const tr = item && vfTraducaoVF.get(item.id);
-  return tr && tr.texto_base === item.texto && (tr.correcao_base || null) === (item.correcao || null) ? tr : null;
+  return tr && vfSoPalavrasVF(tr.texto_base) === vfSoPalavrasVF(item.texto) && vfSoPalavrasVF(tr.correcao_base) === vfSoPalavrasVF(item.correcao) ? tr : null;
 }
+// só letras e números: mexer em negrito, pontuação, espaço ou maiúscula não invalida a tradução
+function vfSoPalavrasVF(t){ return String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); }
 function vfMudarLinguaVF(questaoId, pt){
   const entrada = estadoVF && estadoVF.historico[estadoVF.posicao];
   if(!entrada || entrada.item.id !== questaoId || (vfPtPedidoVF === questaoId) === pt) return;
