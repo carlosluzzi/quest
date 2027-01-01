@@ -3644,7 +3644,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2027-01-01-473';
+const VERSAO_APP = '2027-01-01-474';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -19133,11 +19133,17 @@ function vfTentarDeNovoItemVF(){
   renderizarItemVF();
 }
 // ---- (01/01/2027) botão EN/PT ----
-// Todo cartão abre em inglês; o português vale só para o cartão em que foi pedido. Muda a afirmação e a
+// A língua vale para a SESSÃO: escolheu PT, os cartões seguintes vêm em PT (fechar e abrir o app no meio dela
+// também mantém); sessão nova começa em inglês. Cartão sem tradução fica em inglês. Muda a afirmação e a
 // correção, mais nada: progresso, favoritos e notas são do cartão. Os grifos são guardados por língua
 // (enunciado/correcao e enunciado_pt/correcao_pt), porque a posição deles é contada em letras
 var vfTraducaoVF = new Map(); // questao_vf_id -> {texto, correcao, texto_base, correcao_base}
-var vfPtPedidoVF = null;      // id do cartão que o usuário pôs em português
+const VF_LINGUA_CHAVE = 'pq_flash_pt_sessao'; // início da sessão em que o PT foi escolhido: noutra sessão não vale
+var vfPtSessaoVF = null;
+try{ vfPtSessaoVF = localStorage.getItem(VF_LINGUA_CHAVE); }catch(e){}
+var vfInglesSoNesteVF = null; // id do cartão que voltou ao inglês só para ser editado
+function vfChaveLinguaVF(){ return vfSessaoAtivaVF ? String(vfSessaoAtivaVF.iniciadoEm) : 'sem-sessao'; }
+function vfSessaoEmPtVF(){ return vfPtSessaoVF === vfChaveLinguaVF(); }
 var vfPtNaTelaVF = false;     // o que está DESENHADO agora está em português
 var vfGrifosOutraLinguaVF = []; // grifos deste cartão na língua que não está na tela
 // null quando não há tradução ou quando o inglês mudou depois dela (fica sem botão até revisar)
@@ -19149,8 +19155,10 @@ function vfTraducaoDoItemVF(item){
 function vfSoPalavrasVF(t){ return String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); }
 function vfMudarLinguaVF(questaoId, pt){
   const entrada = estadoVF && estadoVF.historico[estadoVF.posicao];
-  if(!entrada || entrada.item.id !== questaoId || (vfPtPedidoVF === questaoId) === pt) return;
-  vfPtPedidoVF = pt ? questaoId : null;
+  if(!entrada || entrada.item.id !== questaoId || vfPtNaTelaVF === pt) return;
+  vfInglesSoNesteVF = null;
+  vfPtSessaoVF = pt ? vfChaveLinguaVF() : null;
+  try{ if(pt && vfSessaoAtivaVF) localStorage.setItem(VF_LINGUA_CHAVE, vfPtSessaoVF); else localStorage.removeItem(VF_LINGUA_CHAVE); }catch(e){}
   renderizarItemVF();
 }
 function vfHtmlBotaoLinguaVF(item, emPt){
@@ -19158,7 +19166,7 @@ function vfHtmlBotaoLinguaVF(item, emPt){
   return `<div class="vf-lingua" role="group" aria-label="Língua da afirmação"><button type="button" class="${emPt ? '' : 'ativo'}" aria-pressed="${!emPt}" onclick="vfMudarLinguaVF('${item.id}', false)">EN</button><button type="button" class="${emPt ? 'ativo' : ''}" aria-pressed="${emPt}" onclick="vfMudarLinguaVF('${item.id}', true)">PT</button></div>`;
 }
 // segurar para editar em português volta para o inglês: o que se edita é o cartão original
-function vfVoltarInglesParaEditarVF(){ if(vfPtNaTelaVF){ vfPtPedidoVF = null; renderizarItemVF(); } }
+function vfVoltarInglesParaEditarVF(){ if(vfPtNaTelaVF){ vfInglesSoNesteVF = estadoVF.historico[estadoVF.posicao].item.id; renderizarItemVF(); } }
 function renderizarItemVF(){
   const el = document.getElementById('vf-conteudo');
   if(!estadoVF || estadoVF.posicao < 0) return;
@@ -19188,8 +19196,8 @@ function renderizarItemVF(){
     return;
   }
   const jaRespondida = entrada.resposta !== null;
-  if(vfPtPedidoVF !== item.id) vfPtPedidoVF = null; // outro cartão: começa em inglês
-  const traducaoVF = vfPtPedidoVF ? vfTraducaoDoItemVF(item) : null;
+  if(vfInglesSoNesteVF !== item.id) vfInglesSoNesteVF = null;
+  const traducaoVF = (vfSessaoEmPtVF() && !vfInglesSoNesteVF) ? vfTraducaoDoItemVF(item) : null;
   const textoTelaVF = traducaoVF ? traducaoVF.texto : item.texto;
   const correcaoTelaVF = traducaoVF ? traducaoVF.correcao : item.correcao;
   vfPreBuscarIrmasVF(item.id); // em segundo plano - deixa o pop-up de excluir pronto pra abrir sem espera
