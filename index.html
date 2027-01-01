@@ -415,6 +415,10 @@ box-shadow direto no próprio botão redondo sempre saem arredondados junto */
 .vf-barra-fixa,.vf-barra-fixa *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .vf-barra-fixa-principal{display:flex;gap:10px}
 .vf-barra-fixa-acoes{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px} /* (05/11 -335) sempre UMA linha, botões da mesma largura, qualquer quantidade */
+.vf-barra-fixa-acoes .banco-acao-btn.vf-btn-lingua{color:#B23A34 !important}
+.vf-lingua-curta{display:none}
+@media(max-width:600px){.vf-btn-lingua .pq-so-largo{display:none}.vf-btn-lingua .vf-lingua-curta{display:inline}.vf-barra-fixa-acoes:has(.vf-btn-lingua){gap:5px}.vf-barra-fixa-acoes:has(.vf-btn-lingua) .banco-acao-btn{padding-left:1px;padding-right:1px}} /* sete botões no iPhone: os rótulos mantêm o espaço que tinham com seis */
+html[data-tema="escuro"] .vf-barra-fixa-acoes .banco-acao-btn.vf-btn-lingua{color:#DE9490 !important}
 .vf-barra-fixa-acoes .banco-acao-btn span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 @media(min-width:1100px){.vf-barra-fixa{max-width:none;left:250px;right:0;transform:none;width:auto}}
 /* telas de carregamento em tela cheia: a partir de 1100px o menu vira barra
@@ -687,11 +691,6 @@ tarja por cima não tapa nada */
 .banco-alt-btn:disabled:active{transform:none}
 .banco-alt-btn:disabled{cursor:default;opacity:0.9}
 .banco-resultado{font-size:var(--fs-e);font-weight:600;margin-top:14px;padding:10px 0;text-align:center;height:44px;box-sizing:border-box}
-.vf-lingua{display:inline-flex;height:24px;border:0.5px solid #ddd;border-radius:7px;overflow:hidden;flex-shrink:0;background:#fff}
-.vf-lingua button{width:34px;border:none;background:transparent;color:#888;font-family:inherit;font-size:var(--fs-b);font-weight:600;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.vf-lingua button.ativo{background:#B23A34;color:#fff}
-html[data-tema="escuro"] .vf-lingua{border-color:#262626;background:#0F0F0E}
-html[data-tema="escuro"] .vf-lingua button:not(.ativo){color:#B4B0A8}
 .btn-icone-pequeno{width:24px;height:24px;border-radius:7px;border:0.5px solid #ddd;background:#fff;color:#888;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;padding:0}
 .banco-acoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(64px,1fr));gap:8px;margin-top:20px}
 .banco-acao-btn{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px;border-radius:12px;border:0.5px solid #ddd;background:#fff;cursor:pointer;font-family:inherit;color:#666;position:relative}
@@ -717,6 +716,8 @@ html[data-tema="escuro"] .vf-mais-seg button.sel{background:#B23A34;border-color
    influenciar a resposta. Depois de responder volta tudo como sempre foi */
 .acoes-bloqueadas{pointer-events:none}
 .acoes-bloqueadas .banco-acao-btn svg,.acoes-bloqueadas .banco-acao-btn span{opacity:0.45} /* (10/11) só ícone e texto apagados - o botão (fundo e borda) fica normal */
+.acoes-bloqueadas .vf-btn-lingua{pointer-events:auto} /* (01/01/2027) a língua troca também antes de responder */
+.acoes-bloqueadas .vf-btn-lingua svg,.acoes-bloqueadas .vf-btn-lingua span{opacity:1}
 .banco-acao-btn span{font-size:var(--fs-a)}
 .pills-nav{display:grid;grid-template-columns:repeat(auto-fill, minmax(32px, 1fr));justify-items:center;gap:6px;margin-bottom:14px}
 .pill-questao{width:32px;height:32px;border-radius:8px;border:0.5px solid #ddd;background:#fff;color:#888;font-size:var(--fs-c);font-weight:600;display:flex;align-items:center;justify-content:center;cursor:pointer}
@@ -3644,7 +3645,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Muda esse valor toda vez que uma versão nova do index.html for entregue —
 // é o que permite ao app avisar "carreguei a versão nova" na primeira
 // abertura depois do deploy, sem precisar adivinhar se já propagou ou não
-const VERSAO_APP = '2027-01-01-476';
+const VERSAO_APP = '2027-01-01-477';
 
 function verificarVersaoNova(){
   if(!usuarioAtual?.is_admin) return; // esse aviso é só uma ferramenta de conferência pra quem publica as correções
@@ -19172,9 +19173,14 @@ function vfMudarLinguaVF(questaoId, pt){
   try{ if(pt && vfSessaoAtivaVF) localStorage.setItem(VF_LINGUA_CHAVE, vfPtSessaoVF); else localStorage.removeItem(VF_LINGUA_CHAVE); }catch(e){}
   renderizarItemVF();
 }
-function vfHtmlBotaoLinguaVF(item, emPt){
+// botão da barra de baixo (opção D, escolhida pelo Carlos): mostra a língua PARA a qual muda. Vale também antes de responder
+function vfHtmlBotaoLinguaVF(item){
   if(!vfTraducaoDoItemVF(item)) return '';
-  return `<div class="vf-lingua" role="group" aria-label="Língua da afirmação"><button type="button" class="${emPt ? '' : 'ativo'}" aria-pressed="${!emPt}" onclick="vfMudarLinguaVF('${item.id}', false)">EN</button><button type="button" class="${emPt ? 'ativo' : ''}" aria-pressed="${emPt}" onclick="vfMudarLinguaVF('${item.id}', true)">PT</button></div>`;
+  const emPt = vfSessaoEmPtVF();
+  return `<button class="banco-acao-btn vf-btn-lingua" onclick="vfMudarLinguaVF('${item.id}', ${!emPt})" title="${emPt ? 'Ver em inglês' : 'Ver em português'}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h8"/><path d="M8 3v2c0 4.4-2 8-5 8"/><path d="M5 9c0 2.1 3 4 6.5 4"/><path d="M12 21l4.5-10L21 21"/><path d="M19.6 18h-6.2"/></svg>
+        <span class="pq-so-largo">${emPt ? 'English' : 'Português'}</span><span class="vf-lingua-curta">${emPt ? 'EN' : 'PT'}</span>
+      </button>`;
 }
 // segurar para editar edita o que está na tela: em PT, grava na tradução e o inglês não muda. Quem edita o PT
 // acabou de conferi-lo com o inglês de agora, então ele deixa de contar como tradução antiga
@@ -19353,7 +19359,6 @@ function renderizarItemVF(){
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center;flex-shrink:0;max-width:60%">
           ${jaRespondida ? tagsPublicacao + tagsCustomizadasHtml + recortesHtml : '' /* badges só depois de responder (18/11) - antes, NÚMERO, LISTA, DIVERGÊNCIA etc. dão pista da resposta */}
-          ${vfHtmlBotaoLinguaVF(item, !!traducaoVF)}
           ${iconeTagAdicionar}
         </div>
       </div>
@@ -21064,6 +21069,7 @@ function renderizarBarraFixaVF(item, jaRespondida){
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
         <span>Revisar</span>
       </button>
+      ${vfHtmlBotaoLinguaVF(item)}
     </div>
   `;
   medirAlturaBarraFixaVF(); // mede de verdade — testei e confirmei que tela
